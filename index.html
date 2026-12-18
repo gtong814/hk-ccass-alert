@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hk-ccass-alert — CCASS 監控面板</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a30;
+      --panel-2: #182340;
+      --border: #27365e;
+      --text: #e6ecf8;
+      --muted: #93a4c7;
+      --up: #16a34a;      /* 綠升 */
+      --down: #dc2626;    /* 紅跌 */
+      --warn: #eab308;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 18px 56px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; letter-spacing: 0.3px; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .card .label { color: var(--muted); font-size: 0.82rem; }
+    .card .val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .card .chg { font-size: 0.9rem; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .up { color: #4ade80; }
+    .down { color: #f87171; }
+    .flat { color: var(--muted); }
+    .alert-box {
+      background: rgba(220, 38, 38, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.5);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      display: none;
+    }
+    .alert-box.warn-only {
+      background: rgba(234, 179, 8, 0.12);
+      border-color: rgba(250, 204, 21, 0.5);
+    }
+    .section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 18px;
+    }
+    .section h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    .md-render table, .csv-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th { color: var(--muted); background: var(--panel-2); position: sticky; top: 0; }
+    .num { text-align: right; }
+    .table-wrap { max-height: 460px; overflow: auto; border-radius: 8px; border: 1px solid var(--border); }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    input[type="search"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      min-width: 220px;
+      font-size: 0.88rem;
+    }
+    label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: var(--muted); }
+    code { background: var(--panel-2); padding: 2px 6px; border-radius: 5px; font-size: 0.85em; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>hk-ccass-alert · CCASS 籌碼監控面板</h1>
+        <div class="sub" id="metaLine">正在讀取 <code>latest_report.md</code> 與 <code>ccass_daily.csv</code>…</div>
+      </div>
+      <div class="actions">
+        <button class="btn" id="reloadBtn">重新整理</button>
+        <a class="btn" href="latest_report.md" target="_blank">原始報告</a>
+        <a class="btn" href="ccass_daily.csv" download>下載 CSV</a>
+        <a class="btn" href="https://github.com/gtong814/hk-ccass-alert/actions" target="_blank">Actions</a>
+      </div>
+    </header>
+
+    <div id="alertBox" class="alert-box"></div>
+
+    <div class="grid-4" id="kpiGrid">
+      <div class="card"><div class="label">中金香港 (B01654)</div><div class="val" id="kpi-cicc-h">—</div><div class="chg flat" id="kpi-cicc-d">變動 —</div></div>
+      <div class="card"><div class="label">匯豐銀行 (C00019)</div><div class="val" id="kpi-hsbc-h">—</div><div class="chg flat" id="kpi-hsbc-d">變動 —</div></div>
+      <div class="card"><div class="label">美林 (B01224)</div><div class="val" id="kpi-mlfe-h">—</div><div class="chg flat" id="kpi-mlfe-d">變動 —</div></div>
+      <div class="card"><div class="label">北水合計 (A00003+A00004)</div><div class="val" id="kpi-north-h">—</div><div class="chg flat" id="kpi-north-d">變動 —</div></div>
+    </div>
+
+    <div class="section">
+      <h2>每日摘要報告（latest_report.md）</h2>
+      <div id="reportRender" class="md-render">載入中…</div>
+    </div>
+
+    <div class="section">
+      <h2>完整中央結算席位明細（ccass_daily.csv）</h2>
+      <div class="toolbar">
+        <input type="search" id="searchInput" placeholder="搜尋編號或券商名稱（如 B01654、匯豐）" />
+        <label class="chk"><input type="checkbox" id="onlyChanged" /> 只顯示有變動席位</label>
+        <span class="sub" id="rowCount"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="csv-table" id="csvTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const toInt = (v) => {
+      if (v === undefined || v === null) return 0;
+      const n = parseInt(String(v).replace(/,/g, "").trim(), 10);
+      return Number.isNaN(n) ? 0 : n;
+    };
+    const fmt = (n) => n.toLocaleString("en-HK");
+    const fmtSigned = (n) => (n > 0 ? `+${fmt(n)}` : fmt(n));
+    const chgClass = (n) => (n > 0 ? "up" : n < 0 ? "down" : "flat");
+
+    function parseCSV(text) {
+      const lines = text.replace(/\r\n/g, "\n").split("\n").filter(l => l.trim() !== "");
+      if (!lines.length) return { headers: [], rows: [] };
+      const splitLine = (line) => {
+        const out = [];
+        let cur = "", inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') { inQ = !inQ; }
+          else if (ch === "," && !inQ) { out.push(cur); cur = ""; }
+          else { cur += ch; }
+        }
+        out.push(cur);
+        return out.map(s => s.trim());
+      };
+      const headers = splitLine(lines[0]);
+      const rows = lines.slice(1).map(splitLine);
+      return { headers, rows };
+    }
+
+    function renderSimpleMarkdown(md) {
+      const lines = md.split("\n");
+      let html = "", inTable = false, inList = false;
+      const esc = (s) => s
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/`(.+?)`/g, "<code>$1</code>");
+
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (/^\|.*\|$/.test(line)) {
+          const cells = line.slice(1, -1).split("|").map(c => c.trim());
+          if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
+          if (!inTable) { html += "<table><thead><tr>" + cells.map(c => `<th>${esc(c)}</th>`).join("") + "</tr></thead><tbody>"; inTable = true; }
+          else { html += "<tr>" + cells.map(c => `<td>${esc(c)}</td>`).join("") + "</tr>"; }
+          continue;
+        } else if (inTable) { html += "</tbody></table>"; inTable = false; }
+
+        if (/^- /.test(line)) {
+          if (!inList) { html += "<ul>"; inList = true; }
+          html += `<li>${esc(line.slice(2))}</li>`;
+          continue;
+        } else if (inList) { html += "</ul>"; inList = false; }
+
+        if (line.startsWith("### ")) html += `<h3>${esc(line.slice(4))}</h3>`;
+        else if (line.startsWith("## ")) html += `<h3>${esc(line.slice(3))}</h3>`;
+        else if (line) html += `<p>${esc(line)}</p>`;
+      }
+      if (inTable) html += "</tbody></table>";
+      if (inList) html += "</ul>";
+      return html;
+    }
+
+    let allCsvData = { headers: [], rows: [] };
+
+    function renderCsvTable() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const onlyChg = document.getElementById("onlyChanged").checked;
+      const { headers, rows } = allCsvData;
+      const chgIdx = headers.findIndex(h => h.includes("變動"));
+
+      const filtered = rows.filter(r => {
+        if (onlyChg && chgIdx >= 0 && toInt(r[chgIdx]) === 0) return false;
+        if (!q) return true;
+        return r.some(cell => String(cell).toLowerCase().includes(q));
+      });
+
+      const thead = document.querySelector("#csvTable thead");
+      const tbody = document.querySelector("#csvTable tbody");
+      thead.innerHTML = "<tr>" + headers.map(h => `<th>${h}</th>`).join("") + "</tr>";
+      tbody.innerHTML = filtered.slice(0, 250).map(r => {
+        return "<tr>" + r.map((cell, i) => {
+          const isChg = i === chgIdx;
+          const n = toInt(cell);
+          const cls = isChg ? `num ${chgClass(n)}` : (i === 2 || i === 4 ? "num" : "");
+          const txt = isChg ? fmtSigned(n) : cell;
+          return `<td class="${cls}">${txt}</td>`;
+        }).join("") + "</tr>";
+      }).join("");
+
+      document.getElementById("rowCount").textContent =
+        `顯示 ${Math.min(filtered.length, 250)} / ${filtered.length} 筆（總計 ${rows.length} 筆）`;
+    }
+
+    function updateKPIsFromCsv(headers, rows) {
+      const idIdx = headers.findIndex(h => h.includes("編號"));
+      const holdIdx = headers.findIndex(h => h === "持股");
+      const chgIdx = headers.findIndex(h => h.includes("變動"));
+      const dateIdx = headers.findIndex(h => h.includes("最後持股"));
+      if (idIdx < 0 || holdIdx < 0) return;
+
+      const map = {};
+      for (const r of rows) map[r[idIdx]] = r;
+
+      const setCard = (prefix, codes) => {
+        let hSum = 0, dSum = 0, dt = "";
+        for (const c of codes) {
+          const row = map[c];
+          if (!row) continue;
+          hSum += toInt(row[holdIdx]);
+          dSum += chgIdx >= 0 ? toInt(row[chgIdx]) : 0;
+          if (!dt && dateIdx >= 0) dt = row[dateIdx] || "";
+        }
+        document.getElementById(`kpi-${prefix}-h`).textContent = fmt(hSum);
+        const dEl = document.getElementById(`kpi-${prefix}-d`);
+        dEl.textContent = `變動 ${fmtSigned(dSum)}${dt ? ` · ${dt}` : ""}`;
+        dEl.className = `chg ${chgClass(dSum)}`;
+      };
+
+      setCard("cicc", ["B01654"]);
+      setCard("hsbc", ["C00019"]);
+      setCard("mlfe", ["B01224"]);
+      setCard("north", ["A00003", "A00004"]);
+    }
+
+    async function loadAll() {
+      const ts = Date.now();
+      try {
+        const resMd = await fetch(`latest_report.md?t=${ts}`);
+        if (resMd.ok) {
+          const md = await resMd.text();
+          document.getElementById("reportRender").innerHTML = renderSimpleMarkdown(md);
+          const alertLines = md.split("\n").filter(l => l.trim().startsWith("- ") && (l.includes("🔴") || l.includes("🟡")));
+          const box = document.getElementById("alertBox");
+          if (alertLines.length) {
+            box.style.display = "block";
+            box.className = alertLines.some(l => l.includes("🔴")) ? "alert-box" : "alert-box warn-only";
+            box.innerHTML = "<strong>觸發警報：</strong>" + renderSimpleMarkdown(alertLines.join("\n"));
+          } else {
+            box.style.display = "none";
+          }
+        } else {
+          document.getElementById("reportRender").textContent = "尚未產生 latest_report.md，請先執行 GitHub Actions。";
+        }
+      } catch (e) {
+        document.getElementById("reportRender").textContent = "讀取 latest_report.md 失敗：" + e.message;
+      }
+
+      try {
+        const resCsv = await fetch(`ccass_daily.csv?t=${ts}`);
+        if (resCsv.ok) {
+          const csvText = await resCsv.text();
+          allCsvData = parseCSV(csvText);
+          updateKPIsFromCsv(allCsvData.headers, allCsvData.rows);
+          renderCsvTable();
+          document.getElementById("metaLine").innerHTML =
+            `資料來源：<code>ccass_daily.csv</code> · 最後重新整理：${new Date().toLocaleString("zh-HK")}`;
+        } else {
+          document.getElementById("metaLine").textContent = "尚未找到 ccass_daily.csv";
+        }
+      } catch (e) {
+        document.getElementById("metaLine").textContent = "讀取 ccass_daily.csv 失敗：" + e.message;
+      }
+    }
+
+    document.getElementById("reloadBtn").addEventListener("click", loadAll);
+    document.getElementById("searchInput").addEventListener("input", renderCsvTable);
+    document.getElementById("onlyChanged").addEventListener("change", renderCsvTable);
+    loadAll();
+  </script>
+</body>
+</html>
