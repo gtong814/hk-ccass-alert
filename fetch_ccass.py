@@ -1,15 +1,19 @@
 import os
 import re
+import json
+import time
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 # ================= 設定區 =================
-STOCK_CODE = os.getenv("STOCK_CODE", "06693")  # 5位港股代碼（唔洗 .HK）
-CSV_PATH = "ccass_daily.csv"
-PREV_CSV_PATH = "ccass_prev.csv"               # 用作計算「變動」
-HISTORY_DIR = "history"                        # 歷史快照資料夾：history/YYYY-MM-DD.csv
+STOCK_CODES_ENV = os.getenv("STOCK_CODES", os.getenv("STOCK_CODE", "06693,01177,00700"))
+STOCK_CODES = [c.strip().replace(".HK", "").zfill(5) for c in STOCK_CODES_ENV.split(",") if c.strip()]
+
+DATA_DIR = "data"
+HISTORY_DIR = "history"
+MANIFEST_PATH = os.path.join(DATA_DIR, "manifest.json")
 # ==========================================
 
 URL = "https://www3.hkexnews.hk/sdw/search/searchsdw_c.aspx"
@@ -36,7 +40,6 @@ def clean_int(val):
 
 
 def normalize_date_filename(date_str):
-    """將 YYYY/MM/DD 或 YYYY-MM-DD 轉成 YYYY-MM-DD，避免非法字元"""
     cleaned = re.sub(r"[^0-9]", "-", str(date_str).strip())
     parts = [p for p in cleaned.split("-") if p]
     if len(parts) == 3:
@@ -45,7 +48,6 @@ def normalize_date_filename(date_str):
 
 
 def fetch_hkex_ccass(stock_code, target_date_str):
-    """抓取港交所 CCASS 繁體中文版指定日期的持股列表"""
     session = requests.Session()
     r1 = session.get(URL, headers=HEADERS, timeout=30)
     r1.raise_for_status()
@@ -65,7 +67,7 @@ def fetch_hkex_ccass(stock_code, target_date_str):
         "sortBy": "shareholding",
         "sortDirection": "desc",
         "alertMsg": "",
-        "txtShareholdingDate": target_date_str,  # YYYY/MM/DD
+        "txtShareholdingDate": target_date_str,
         "txtStockCode": stock_code,
         "txtStockName": "",
         "txtParticipantID": "",
@@ -112,7 +114,7 @@ def fetch_hkex_ccass(stock_code, target_date_str):
     return pd.DataFrame(rows)
 
 
-def main():
+def process_one_stock(code):
     df_new = pd.DataFrame()
     used_date = None
     today = datetime.now()
@@ -122,11 +124,11 @@ def main():
         if dt.weekday() >= 5:
             continue
         date_str = dt.strftime("%Y/%m/%d")
-        print(f"嘗試抓取 {STOCK_CODE} @ {date_str} ...")
+        print(f"[{code}] 嘗試抓取 {date_str} ...")
         try:
-            df_try = fetch_hkex_ccass(STOCK_CODE, date_str)
+            df_try = fetch_hkex_ccass(code, date_str)
         except Exception as e:
-            print(f"  ⚠️ 請求失敗：{e}")
+            print(f"  [{code}] ⚠️ 請求失敗：{e}")
             continue
         if not df_try.empty:
             df_new = df_try
@@ -134,23 +136,24 @@ def main():
             break
 
     if df_new.empty:
-        raise RuntimeError(f"連續 7 個工作日均無法取得 {STOCK_CODE} 的 CCASS 資料")
+        print(f"❌ [{code}] 連續 7 個工作日均無法取得 CCASS 資料，跳過")
+        return None
 
-    print(f"✅ 成功抓取 {STOCK_CODE} ({used_date})，共 {len(df_new)} 個席位")
+    csv_path = os.path.join(DATA_DIR, f"{code}_daily.csv")
+    prev_path = os.path.join(DATA_DIR, f"{code}_prev.csv")
 
-    # 與上一日 CSV 對比，計算「變動」
     prev_map = {}
-    if os.path.exists(CSV_PATH):
+    if os.path.exists(csv_path):
         try:
-            df_prev = pd.read_csv(CSV_PATH, encoding="utf-8-sig")
-            df_prev.to_csv(PREV_CSV_PATH, index=False, encoding="utf-8-sig")
+            df_prev = pd.read_csv(csv_path, encoding="utf-8-sig")
+            df_prev.to_csv(prev_path, index=False, encoding="utf-8-sig")
             id_col = next((c for c in df_prev.columns if "編號" in c), None)
             hold_col = next((c for c in df_prev.columns if c == "持股"), None)
             if id_col and hold_col:
                 for _, r in df_prev.iterrows():
                     prev_map[str(r[id_col]).strip()] = clean_int(r[hold_col])
         except Exception as e:
-            print(f"⚠️ 讀取舊 CSV 失敗，變動將設為 0：{e}")
+            print(f"⚠️ [{code}] 讀取舊 CSV 失敗：{e}")
 
     df_new["變動"] = df_new.apply(
         lambda r: r["持股"] - prev_map.get(str(r["中央結算系統編號"]).strip(), 0)
@@ -162,16 +165,43 @@ def main():
     cols = ["中央結算系統編號", "名稱", "持股", "變動", "持股%", "最後持股"]
     df_new = df_new[cols]
 
-    # 儲存最新 CSV
-    df_new.to_csv(CSV_PATH, index=False, encoding="utf-8-sig")
-    print(f"💾 已儲存 {CSV_PATH}")
+    os.makedirs(DATA_DIR, exist_ok=True)
+    df_new.to_csv(csv_path, index=False, encoding="utf-8-sig")
 
-    # 按結算日期另存 history/YYYY-MM-DD.csv
-    os.makedirs(HISTORY_DIR, exist_ok=True)
     snap_date = normalize_date_filename(used_date)
-    history_path = os.path.join(HISTORY_DIR, f"ccass_{snap_date}.csv")
-    df_new.to_csv(history_path, index=False, encoding="utf-8-sig")
-    print(f"🗂️ 已另存歷史快照 {history_path}")
+    stock_hist_dir = os.path.join(HISTORY_DIR, code)
+    os.makedirs(stock_hist_dir, exist_ok=True)
+    hist_path = os.path.join(stock_hist_dir, f"ccass_{snap_date}.csv")
+    df_new.to_csv(hist_path, index=False, encoding="utf-8-sig")
+
+    # 向下相容：第一隻股票亦同步寫一份根目錄 ccass_daily.csv
+    if code == STOCK_CODES[0]:
+        df_new.to_csv("ccass_daily.csv", index=False, encoding="utf-8-sig")
+
+    print(f"✅ [{code}] 完成 ({snap_date})，{len(df_new)} 席位 -> {csv_path}")
+    return {"code": code, "date": snap_date, "seats": len(df_new)}
+
+
+def main():
+    results = []
+    for idx, code in enumerate(STOCK_CODES):
+        res = process_one_stock(code)
+        if res:
+            results.append(res)
+        if idx < len(STOCK_CODES) - 1:
+            time.sleep(1.5)
+
+    if not results:
+        raise RuntimeError("所有股票均無法取得 CCASS 資料")
+
+    os.makedirs(DATA_DIR, exist_ok=True)
+    manifest = {
+        "updated_hkt": datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M HKT"),
+        "stocks": results,
+    }
+    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+    print(f"📝 已更新 {MANIFEST_PATH}")
 
 
 if __name__ == "__main__":
