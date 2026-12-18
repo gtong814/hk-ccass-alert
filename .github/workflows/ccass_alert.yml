@@ -9,7 +9,7 @@ on:
       stock_codes:
         description: "港股代碼（逗號分隔）"
         required: false
-        default: "06693,01177,00700"
+        default: "06693,01177,00697"
 
 permissions:
   contents: write
@@ -18,7 +18,7 @@ jobs:
   run-ccass-alert:
     runs-on: ubuntu-latest
     env:
-      STOCK_CODES: ${{ github.event.inputs.stock_codes || '06693,01177,00700' }}
+      STOCK_CODES: ${{ github.event.inputs.stock_codes || '06693,01177,00697' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
