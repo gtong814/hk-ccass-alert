@@ -1,4 +1,5 @@
 import os
+import re
 import pandas as pd
 import requests
 from bs4 import BeautifulSoup
@@ -8,6 +9,7 @@ from datetime import datetime, timedelta
 STOCK_CODE = os.getenv("STOCK_CODE", "06693")  # 5位港股代碼（唔洗 .HK）
 CSV_PATH = "ccass_daily.csv"
 PREV_CSV_PATH = "ccass_prev.csv"               # 用作計算「變動」
+HISTORY_DIR = "history"                        # 歷史快照資料夾：history/YYYY-MM-DD.csv
 # ==========================================
 
 URL = "https://www3.hkexnews.hk/sdw/search/searchsdw_c.aspx"
@@ -31,6 +33,15 @@ def clean_int(val):
         return int(float(s))
     except ValueError:
         return 0
+
+
+def normalize_date_filename(date_str):
+    """將 YYYY/MM/DD 或 YYYY-MM-DD 轉成 YYYY-MM-DD，避免非法字元"""
+    cleaned = re.sub(r"[^0-9]", "-", str(date_str).strip())
+    parts = [p for p in cleaned.split("-") if p]
+    if len(parts) == 3:
+        return f"{parts[0].zfill(4)}-{parts[1].zfill(2)}-{parts[2].zfill(2)}"
+    return datetime.now().strftime("%Y-%m-%d")
 
 
 def fetch_hkex_ccass(stock_code, target_date_str):
@@ -77,7 +88,6 @@ def fetch_hkex_ccass(stock_code, target_date_str):
             continue
 
         def cell_text(td):
-            # 港交所表格內有 .mobile-list-body，優先取內容 div
             div = td.find("div", class_="mobile-list-body")
             return (div.get_text(strip=True) if div else td.get_text(strip=True)).strip()
 
@@ -103,14 +113,13 @@ def fetch_hkex_ccass(stock_code, target_date_str):
 
 
 def main():
-    # 由今日開始往回試最多 7 日，自動跳過週末及香港公眾假期
     df_new = pd.DataFrame()
     used_date = None
     today = datetime.now()
 
     for i in range(0, 8):
         dt = today - timedelta(days=i)
-        if dt.weekday() >= 5:  # 跳過六、日
+        if dt.weekday() >= 5:
             continue
         date_str = dt.strftime("%Y/%m/%d")
         print(f"嘗試抓取 {STOCK_CODE} @ {date_str} ...")
@@ -134,7 +143,6 @@ def main():
     if os.path.exists(CSV_PATH):
         try:
             df_prev = pd.read_csv(CSV_PATH, encoding="utf-8-sig")
-            # 備份舊檔
             df_prev.to_csv(PREV_CSV_PATH, index=False, encoding="utf-8-sig")
             id_col = next((c for c in df_prev.columns if "編號" in c), None)
             hold_col = next((c for c in df_prev.columns if c == "持股"), None)
@@ -151,11 +159,19 @@ def main():
         axis=1,
     )
 
-    # 調整欄位順序，配合 ccass_alert.py
     cols = ["中央結算系統編號", "名稱", "持股", "變動", "持股%", "最後持股"]
     df_new = df_new[cols]
+
+    # 儲存最新 CSV
     df_new.to_csv(CSV_PATH, index=False, encoding="utf-8-sig")
     print(f"💾 已儲存 {CSV_PATH}")
+
+    # 按結算日期另存 history/YYYY-MM-DD.csv
+    os.makedirs(HISTORY_DIR, exist_ok=True)
+    snap_date = normalize_date_filename(used_date)
+    history_path = os.path.join(HISTORY_DIR, f"ccass_{snap_date}.csv")
+    df_new.to_csv(history_path, index=False, encoding="utf-8-sig")
+    print(f"🗂️ 已另存歷史快照 {history_path}")
 
 
 if __name__ == "__main__":
