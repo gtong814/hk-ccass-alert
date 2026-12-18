@@ -81,7 +81,11 @@ def analyze_one(code):
 
     north_hold = sh_h + sz_h
     north_chg = sh_d + sz_d
-    retail_chg = int(df[df[id_col].isin(RETAIL_SEATS)]["chg_num"].sum())
+
+    # 👇 改動 1：計埋零售代表持股合計
+    retail_df = df[df[id_col].isin(RETAIL_SEATS)]
+    retail_hold = int(retail_df["hold_num"].sum())
+    retail_chg = int(retail_df["chg_num"].sum())
 
     alerts = []
     if abs(cicc_d) >= TH_CICC_RED:
@@ -116,7 +120,8 @@ def analyze_one(code):
         f"| **北水合計** | {north_hold:,} | {north_chg:+,} | — |",
         f"| └ 滬 (A00004) | {sh_h:,} | {sh_d:+,} | {sh_dt} |",
         f"| └ 深 (A00003) | {sz_h:,} | {sz_d:+,} | {sz_dt} |",
-        f"| **零售代表** (富途/老虎/長橋/輝立) | — | {retail_chg:+,} | — |",
+        # 👇 改動 2：顯示零售代表持股合計
+        f"| **零售代表** (富途/老虎/長橋/輝立) | {retail_hold:,} | {retail_chg:+,} | — |",
     ]
     if alerts:
         lines.extend(["", "### 觸發警報"] + [strip_html_tags(a) for a in alerts])
