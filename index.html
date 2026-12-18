@@ -14,8 +14,8 @@
       --text: #e6ecf8;
       --muted: #93a4c7;
       --accent: #38bdf8;
-      --up: #4ade80;    /* 綠升 */
-      --down: #f87171;  /* 紅跌 */
+      --up: #4ade80;
+      --down: #f87171;
       --warn: #facc15;
     }
     * { box-sizing: border-box; }
@@ -235,6 +235,13 @@
     </div>
 
     <div class="section">
+      <h2>多日淨流柱狀圖（北水 vs 匯豐）</h2>
+      <div class="chart-wrap">
+        <canvas id="flowChart"></canvas>
+      </div>
+    </div>
+
+    <div class="section">
       <h2>每日摘要報告</h2>
       <div id="reportRender">載入中…</div>
     </div>
@@ -257,6 +264,7 @@
     let currentCode = "06693";
     let allCsvData = { headers: [], rows: [] };
     let historyChart = null;
+    let flowChart = null;
 
     const toInt = (v) => {
       const n = parseInt(String(v ?? "").replace(/,/g, "").trim(), 10);
@@ -421,6 +429,57 @@
       });
     }
 
+    function renderFlowChart(series) {
+      const ctx = document.getElementById("flowChart").getContext("2d");
+      if (flowChart) flowChart.destroy();
+      if (!Array.isArray(series) || !series.length) return;
+
+      const northVals = series.map(x => toInt(x.north_flow));
+      const hsbcVals = series.map(x => toInt(x.hsbc_flow));
+
+      flowChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: series.map(x => x.date),
+          datasets: [
+            {
+              label: "北水每日淨流 (A00003+A00004)",
+              data: northVals,
+              backgroundColor: northVals.map(v => v >= 0 ? "rgba(74, 222, 128, 0.82)" : "rgba(248, 113, 113, 0.82)"),
+              borderColor: northVals.map(v => v >= 0 ? "#4ade80" : "#f87171"),
+              borderWidth: 1
+            },
+            {
+              label: "匯豐每日淨流 (C00019)",
+              data: hsbcVals,
+              backgroundColor: hsbcVals.map(v => v >= 0 ? "rgba(56, 189, 248, 0.72)" : "rgba(251, 146, 60, 0.78)"),
+              borderColor: hsbcVals.map(v => v >= 0 ? "#38bdf8" : "#fb923c"),
+              borderWidth: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: "#e6ecf8" } },
+            tooltip: {
+              callbacks: {
+                label: (c) => `${c.dataset.label}: ${fmtSigned(toInt(c.raw))}`
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: "#93a4c7" }, grid: { color: "rgba(147,164,199,0.12)" } },
+            y: {
+              ticks: { color: "#93a4c7", callback: (v) => fmtSigned(toInt(v)) },
+              grid: { color: "rgba(147,164,199,0.18)" }
+            }
+          }
+        }
+      });
+    }
+
     async function loadHistorySummary(code) {
       const resetFlows = () => {
         for (const id of ["flow-north-5d", "flow-north-20d", "flow-hsbc-5d", "flow-hsbc-20d"]) {
@@ -431,6 +490,7 @@
         document.getElementById("flow-north-meta").textContent = "快照 —";
         document.getElementById("flow-meta-date").textContent = "截至 —";
         renderHistoryChart([]);
+        renderFlowChart([]);
       };
 
       const setFlow = (id, val) => {
@@ -458,6 +518,7 @@
         document.getElementById("flow-north-meta").textContent = `快照 ${info.snapshots} 日`;
         document.getElementById("flow-meta-date").textContent = `截至 ${info.latest_date}`;
         renderHistoryChart(info.series || []);
+        renderFlowChart(info.series || []);
       } catch (_) {
         resetFlows();
       }
