@@ -25,6 +25,7 @@ TH_MLFE_WARN = 500_000
 TH_NORTH_WARN = 1_500_000
 TH_NORTH_RED = 4_000_000
 TH_RETAIL_SURGE = 300_000
+TH_TRANSFER_MIN = 1_000_000  # 轉倉對稱偵測門檻（股數）
 # ==========================================
 
 
@@ -57,6 +58,7 @@ def analyze_one(code):
 
     df.columns = [c.replace("\n", "").replace(" ", "").strip() for c in df.columns]
     id_col = next((c for c in df.columns if "編號" in c), None)
+    name_col = next((c for c in df.columns if "名稱" in c), None)
     chg_col = next((c for c in df.columns if "變動" in c and "具名" not in c), None)
     hold_col = next((c for c in df.columns if c == "持股"), None)
     date_col = next((c for c in df.columns if "最後持股" in c), None)
@@ -82,10 +84,13 @@ def analyze_one(code):
     north_hold = sh_h + sz_h
     north_chg = sh_d + sz_d
 
-    # 👇 改動 1：計埋零售代表持股合計
     retail_df = df[df[id_col].isin(RETAIL_SEATS)]
     retail_hold = int(retail_df["hold_num"].sum())
     retail_chg = int(retail_df["chg_num"].sum())
+
+    # 找出當日最大減持與最大增持席位
+    max_in_row = df.loc[df["chg_num"].idxmax()] if not df.empty else None
+    max_out_row = df.loc[df["chg_num"].idxmin()] if not df.empty else None
 
     alerts = []
     if abs(cicc_d) >= TH_CICC_RED:
@@ -100,6 +105,23 @@ def analyze_one(code):
         alerts.append(f"- 🟡 **流動性共振警戒**：北水 {north_chg:+,} 且匯豐無增持")
     if mlfe_d <= -TH_MLFE_WARN and retail_chg >= TH_RETAIL_SURGE:
         alerts.append(f"- 🔴 **外資轉手散戶**：美林 {mlfe_d:+,} / 散戶 {retail_chg:+,}")
+
+    # 自動偵測疑似大手轉倉（一減一增對稱跳動）
+    if max_in_row is not None and max_out_row is not None:
+        max_in = int(max_in_row["chg_num"])
+        max_out = int(max_out_row["chg_num"])
+        if max_in >= TH_TRANSFER_MIN and abs(max_out) >= TH_TRANSFER_MIN:
+            ratio = abs(max_in - abs(max_out)) / max(max_in, abs(max_out))
+            in_label = f"{max_in_row[id_col]}"
+            out_label = f"{max_out_row[id_col]}"
+            if ratio <= 0.20:
+                alerts.append(
+                    f"- 🔄 **疑似大手轉倉**：{out_label} ({max_out:+,}) ↔ {in_label} ({max_in:+,})，請對照 T-2 成交量確認"
+                )
+            elif retail_chg >= TH_RETAIL_SURGE:
+                alerts.append(
+                    f"- 🟡 **疑似大戶派發**：最大減持 {out_label} ({max_out:+,})，同時零售代表淨增 {retail_chg:+,}"
+                )
 
     dates = {cicc_dt, hsbc_dt, mlfe_dt, sh_dt, sz_dt} - {"N/A", "nan", ""}
     if len(dates) > 1:
@@ -120,7 +142,6 @@ def analyze_one(code):
         f"| **北水合計** | {north_hold:,} | {north_chg:+,} | — |",
         f"| └ 滬 (A00004) | {sh_h:,} | {sh_d:+,} | {sh_dt} |",
         f"| └ 深 (A00003) | {sz_h:,} | {sz_d:+,} | {sz_dt} |",
-        # 👇 改動 2：顯示零售代表持股合計
         f"| **零售代表** (富途/老虎/長橋/輝立) | {retail_hold:,} | {retail_chg:+,} | — |",
     ]
     if alerts:
