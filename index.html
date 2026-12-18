@@ -3,42 +3,164 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>hk-ccass-alert — 多股 CCASS 監控面板</title>
+  <title>hk-ccass-alert — 多股 CCASS 籌碼監控面板</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #0b1020; --panel: #121a30; --panel-2: #182340;
-      --border: #27365e; --text: #e6ecf8; --muted: #93a4c7; --accent: #38bdf8;
+      --bg: #0b1020;
+      --panel: #121a30;
+      --panel-2: #182340;
+      --border: #27365e;
+      --text: #e6ecf8;
+      --muted: #93a4c7;
+      --accent: #38bdf8;
+      --up: #4ade80;    /* 綠升 */
+      --down: #f87171;  /* 紅跌 */
+      --warn: #facc15;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
-    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 18px 56px; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 18px 56px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+    }
     h1 { margin: 0; font-size: 1.45rem; }
     .sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
     .actions, .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tabs { margin-bottom: 16px; }
-    .tab, .btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); padding: 7px 14px; border-radius: 8px; font-size: 0.88rem; text-decoration: none; cursor: pointer; }
-    .tab.active { background: var(--accent); color: #061224; border-color: var(--accent); font-weight: 700; }
+    .tab, .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #061224;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
     .btn:hover, .tab:hover { border-color: var(--accent); }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
     .card .label { color: var(--muted); font-size: 0.82rem; }
-    .card .val { font-size: 1.35rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
-    .card .chg { font-size: 0.9rem; margin-top: 4px; font-variant-numeric: tabular-nums; }
-    .up { color: #4ade80; } .down { color: #f87171; } .flat { color: var(--muted); }
-    .alert-box { background: rgba(220, 38, 38, 0.12); border: 1px solid rgba(248, 113, 113, 0.5); border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; display: none; }
-    .alert-box.warn-only { background: rgba(234, 179, 8, 0.12); border-color: rgba(250, 204, 21, 0.5); }
-    .section { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; }
+    .card .val {
+      font-size: 1.32rem;
+      font-weight: 700;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .card .chg {
+      font-size: 0.88rem;
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .up { color: var(--up); }
+    .down { color: var(--down); }
+    .flat { color: var(--muted); }
+    .alert-box {
+      background: rgba(220, 38, 38, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.55);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .alert-box.warn-only {
+      background: rgba(234, 179, 8, 0.14);
+      border-color: rgba(250, 204, 21, 0.55);
+    }
+    .section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
     .section h2 { margin: 0 0 12px; font-size: 1.08rem; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
-    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-    th { color: var(--muted); background: var(--panel-2); position: sticky; top: 0; }
+    .chart-wrap { position: relative; height: 270px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      color: var(--muted);
+      background: var(--panel-2);
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
     .num { text-align: right; }
-    .table-wrap { max-height: 460px; overflow: auto; border-radius: 8px; border: 1px solid var(--border); }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
-    input[type="search"] { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; min-width: 220px; }
-    label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; color: var(--muted); }
-    code { background: var(--panel-2); padding: 2px 6px; border-radius: 5px; font-size: 0.85em; }
+    .table-wrap {
+      max-height: 460px;
+      overflow: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    input[type="search"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      min-width: 230px;
+      font-size: 0.88rem;
+    }
+    label.chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    code {
+      background: var(--panel-2);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.85em;
+    }
   </style>
 </head>
 <body>
@@ -60,10 +182,56 @@
     <div id="alertBox" class="alert-box"></div>
 
     <div class="grid-4">
-      <div class="card"><div class="label">中金香港 (B01654)</div><div class="val" id="kpi-cicc-h">—</div><div class="chg flat" id="kpi-cicc-d">變動 —</div></div>
-      <div class="card"><div class="label">匯豐銀行 (C00019)</div><div class="val" id="kpi-hsbc-h">—</div><div class="chg flat" id="kpi-hsbc-d">變動 —</div></div>
-      <div class="card"><div class="label">美林 (B01224)</div><div class="val" id="kpi-mlfe-h">—</div><div class="chg flat" id="kpi-mlfe-d">變動 —</div></div>
-      <div class="card"><div class="label">北水合計 (A00003+A00004)</div><div class="val" id="kpi-north-h">—</div><div class="chg flat" id="kpi-north-d">變動 —</div></div>
+      <div class="card">
+        <div class="label">中金香港 (B01654)</div>
+        <div class="val" id="kpi-cicc-h">—</div>
+        <div class="chg flat" id="kpi-cicc-d">變動 —</div>
+      </div>
+      <div class="card">
+        <div class="label">匯豐銀行 (C00019)</div>
+        <div class="val" id="kpi-hsbc-h">—</div>
+        <div class="chg flat" id="kpi-hsbc-d">變動 —</div>
+      </div>
+      <div class="card">
+        <div class="label">美林 (B01224)</div>
+        <div class="val" id="kpi-mlfe-h">—</div>
+        <div class="chg flat" id="kpi-mlfe-d">變動 —</div>
+      </div>
+      <div class="card">
+        <div class="label">北水合計 (A00003+A00004)</div>
+        <div class="val" id="kpi-north-h">—</div>
+        <div class="chg flat" id="kpi-north-d">變動 —</div>
+      </div>
+    </div>
+
+    <div class="grid-4">
+      <div class="card">
+        <div class="label">北水 5 日累計淨流</div>
+        <div class="val flat" id="flow-north-5d">—</div>
+        <div class="chg flat" id="flow-north-meta">快照 —</div>
+      </div>
+      <div class="card">
+        <div class="label">北水 20 日累計淨流</div>
+        <div class="val flat" id="flow-north-20d">—</div>
+        <div class="chg flat" id="flow-meta-date">截至 —</div>
+      </div>
+      <div class="card">
+        <div class="label">匯豐 5 日累計淨流</div>
+        <div class="val flat" id="flow-hsbc-5d">—</div>
+        <div class="chg flat">C00019</div>
+      </div>
+      <div class="card">
+        <div class="label">匯豐 20 日累計淨流</div>
+        <div class="val flat" id="flow-hsbc-20d">—</div>
+        <div class="chg flat">C00019</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>歷史持股走勢（history_summary.json）</h2>
+      <div class="chart-wrap">
+        <canvas id="historyChart"></canvas>
+      </div>
     </div>
 
     <div class="section">
@@ -88,8 +256,12 @@
     let stockList = ["06693", "01177", "00697"];
     let currentCode = "06693";
     let allCsvData = { headers: [], rows: [] };
+    let historyChart = null;
 
-    const toInt = (v) => { const n = parseInt(String(v ?? "").replace(/,/g, "").trim(), 10); return Number.isNaN(n) ? 0 : n; };
+    const toInt = (v) => {
+      const n = parseInt(String(v ?? "").replace(/,/g, "").trim(), 10);
+      return Number.isNaN(n) ? 0 : n;
+    };
     const fmt = (n) => n.toLocaleString("en-HK");
     const fmtSigned = (n) => (n > 0 ? `+${fmt(n)}` : fmt(n));
     const chgClass = (n) => (n > 0 ? "up" : n < 0 ? "down" : "flat");
@@ -98,7 +270,8 @@
       const lines = text.replace(/\r\n/g, "\n").split("\n").filter(l => l.trim() !== "");
       if (!lines.length) return { headers: [], rows: [] };
       const splitLine = (line) => {
-        const out = []; let cur = "", inQ = false;
+        const out = [];
+        let cur = "", inQ = false;
         for (const ch of line) {
           if (ch === '"') inQ = !inQ;
           else if (ch === "," && !inQ) { out.push(cur); cur = ""; }
@@ -113,14 +286,21 @@
     function renderSimpleMarkdown(md) {
       const lines = md.split("\n");
       let html = "", inTable = false, inList = false;
-      const esc = (s) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/`(.+?)`/g,"<code>$1</code>");
+      const esc = (s) => s
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/`(.+?)`/g, "<code>$1</code>");
       for (const raw of lines) {
         const line = raw.trim();
         if (/^\|.*\|$/.test(line)) {
           const cells = line.slice(1, -1).split("|").map(c => c.trim());
           if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
-          if (!inTable) { html += "<table><thead><tr>" + cells.map(c => `<th>${esc(c)}</th>`).join("") + "</tr></thead><tbody>"; inTable = true; }
-          else html += "<tr>" + cells.map(c => `<td>${esc(c)}</td>`).join("") + "</tr>";
+          if (!inTable) {
+            html += "<table><thead><tr>" + cells.map(c => `<th>${esc(c)}</th>`).join("") + "</tr></thead><tbody>";
+            inTable = true;
+          } else {
+            html += "<tr>" + cells.map(c => `<td>${esc(c)}</td>`).join("") + "</tr>";
+          }
           continue;
         } else if (inTable) { html += "</tbody></table>"; inTable = false; }
         if (/^- /.test(line)) {
@@ -170,7 +350,8 @@
           return `<td class="${cls}">${isChg ? fmtSigned(n) : cell}</td>`;
         }).join("") + "</tr>"
       ).join("");
-      document.getElementById("rowCount").textContent = `顯示 ${Math.min(filtered.length, 250)} / ${filtered.length} 筆（總計 ${rows.length} 筆）`;
+      document.getElementById("rowCount").textContent =
+        `顯示 ${Math.min(filtered.length, 250)} / ${filtered.length} 筆（總計 ${rows.length} 筆）`;
     }
 
     function updateKPIs({ headers, rows }) {
@@ -200,6 +381,88 @@
       setCard("north", ["A00003", "A00004"]);
     }
 
+    function renderHistoryChart(series) {
+      const ctx = document.getElementById("historyChart").getContext("2d");
+      if (historyChart) historyChart.destroy();
+      if (!Array.isArray(series) || !series.length) return;
+
+      historyChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: series.map(x => x.date),
+          datasets: [
+            {
+              label: "北水持股 (A00003+A00004)",
+              data: series.map(x => x.north_hold),
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.12)",
+              tension: 0.25,
+              pointRadius: 3
+            },
+            {
+              label: "匯豐持股 (C00019)",
+              data: series.map(x => x.hsbc_hold),
+              borderColor: "#4ade80",
+              backgroundColor: "rgba(74, 222, 128, 0.12)",
+              tension: 0.25,
+              pointRadius: 3
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#e6ecf8" } } },
+          scales: {
+            x: { ticks: { color: "#93a4c7" }, grid: { color: "rgba(147,164,199,0.12)" } },
+            y: { ticks: { color: "#93a4c7" }, grid: { color: "rgba(147,164,199,0.12)" } }
+          }
+        }
+      });
+    }
+
+    async function loadHistorySummary(code) {
+      const resetFlows = () => {
+        for (const id of ["flow-north-5d", "flow-north-20d", "flow-hsbc-5d", "flow-hsbc-20d"]) {
+          const el = document.getElementById(id);
+          el.textContent = "—";
+          el.className = "val flat";
+        }
+        document.getElementById("flow-north-meta").textContent = "快照 —";
+        document.getElementById("flow-meta-date").textContent = "截至 —";
+        renderHistoryChart([]);
+      };
+
+      const setFlow = (id, val) => {
+        const el = document.getElementById(id);
+        if (val === undefined || val === null) {
+          el.textContent = "—";
+          el.className = "val flat";
+          return;
+        }
+        el.textContent = fmtSigned(val);
+        el.className = `val ${chgClass(val)}`;
+      };
+
+      try {
+        const res = await fetch(`data/history_summary.json?t=${Date.now()}`);
+        if (!res.ok) return resetFlows();
+        const j = await res.json();
+        const info = j.stocks && j.stocks[code];
+        if (!info) return resetFlows();
+
+        setFlow("flow-north-5d", info.north_5d);
+        setFlow("flow-north-20d", info.north_20d);
+        setFlow("flow-hsbc-5d", info.hsbc_5d);
+        setFlow("flow-hsbc-20d", info.hsbc_20d);
+        document.getElementById("flow-north-meta").textContent = `快照 ${info.snapshots} 日`;
+        document.getElementById("flow-meta-date").textContent = `截至 ${info.latest_date}`;
+        renderHistoryChart(info.series || []);
+      } catch (_) {
+        resetFlows();
+      }
+    }
+
     async function loadManifest() {
       try {
         const res = await fetch(`data/manifest.json?t=${Date.now()}`);
@@ -219,39 +482,58 @@
       document.getElementById("rawReportLink").href = reportFile;
       document.getElementById("downloadCsvLink").href = csvFile;
 
-      const resMd = await fetch(`${reportFile}?t=${ts}`);
-      if (resMd.ok) {
-        const md = await resMd.text();
-        document.getElementById("reportRender").innerHTML = renderSimpleMarkdown(md);
-        const alertLines = md.split("\n").filter(l => l.trim().startsWith("- ") && (l.includes("🔴") || l.includes("🟡")));
-        const box = document.getElementById("alertBox");
-        if (alertLines.length) {
-          box.style.display = "block";
-          box.className = alertLines.some(l => l.includes("🔴")) ? "alert-box" : "alert-box warn-only";
-          box.innerHTML = "<strong>觸發警報：</strong>" + renderSimpleMarkdown(alertLines.join("\n"));
+      try {
+        const resMd = await fetch(`${reportFile}?t=${ts}`);
+        if (resMd.ok) {
+          const md = await resMd.text();
+          document.getElementById("reportRender").innerHTML = renderSimpleMarkdown(md);
+          const alertLines = md.split("\n").filter(l => l.trim().startsWith("- ") && (l.includes("🔴") || l.includes("🟡")));
+          const box = document.getElementById("alertBox");
+          if (alertLines.length) {
+            box.style.display = "block";
+            box.className = alertLines.some(l => l.includes("🔴")) ? "alert-box" : "alert-box warn-only";
+            box.innerHTML = "<strong>觸發警報：</strong>" + renderSimpleMarkdown(alertLines.join("\n"));
+          } else {
+            box.style.display = "none";
+          }
         } else {
-          box.style.display = "none";
+          document.getElementById("reportRender").textContent = `尚未產生 ${reportFile}。`;
         }
-      } else {
-        document.getElementById("reportRender").textContent = `尚未產生 ${reportFile}。`;
+      } catch (e) {
+        document.getElementById("reportRender").textContent = `讀取 ${reportFile} 失敗：${e.message}`;
       }
 
-      const resCsv = await fetch(`${csvFile}?t=${ts}`);
-      if (resCsv.ok) {
-        allCsvData = parseCSV(await resCsv.text());
-        updateKPIs(allCsvData);
-        renderCsvTable();
-        document.getElementById("metaLine").innerHTML = `目前股票：<code>${code}.HK</code> · 來源：<code>${csvFile}</code> · 更新：${new Date().toLocaleString("zh-HK")}`;
-      } else {
-        document.getElementById("metaLine").textContent = `尚未找到 ${csvFile}`;
+      try {
+        const resCsv = await fetch(`${csvFile}?t=${ts}`);
+        if (resCsv.ok) {
+          allCsvData = parseCSV(await resCsv.text());
+          updateKPIs(allCsvData);
+          renderCsvTable();
+          document.getElementById("metaLine").innerHTML =
+            `目前股票：<code>${code}.HK</code> · 來源：<code>${csvFile}</code> · 更新：${new Date().toLocaleString("zh-HK")}`;
+        } else {
+          document.getElementById("metaLine").textContent = `尚未找到 ${csvFile}`;
+        }
+      } catch (e) {
+        document.getElementById("metaLine").textContent = `讀取 ${csvFile} 失敗：${e.message}`;
       }
+
+      await loadHistorySummary(code);
     }
 
-    document.getElementById("reloadBtn").addEventListener("click", async () => { await loadManifest(); renderTabs(); await loadStock(currentCode); });
+    document.getElementById("reloadBtn").addEventListener("click", async () => {
+      await loadManifest();
+      renderTabs();
+      await loadStock(currentCode);
+    });
     document.getElementById("searchInput").addEventListener("input", renderCsvTable);
     document.getElementById("onlyChanged").addEventListener("change", renderCsvTable);
 
-    (async () => { await loadManifest(); renderTabs(); await loadStock(currentCode); })();
+    (async () => {
+      await loadManifest();
+      renderTabs();
+      await loadStock(currentCode);
+    })();
   </script>
 </body>
 </html>
