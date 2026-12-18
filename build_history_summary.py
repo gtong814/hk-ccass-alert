@@ -45,7 +45,7 @@ def load_snapshot(csv_path):
 
     df[id_col] = df[id_col].astype(str).str.strip()
     df["hold_num"] = df[hold_col].apply(clean_int)
-    df["chg_num"] = df[chg_col].apply(clean_num) if chg_col else 0
+    df["chg_num"] = df[chg_col].apply(clean_int) if chg_col else 0
 
     return {
         "date": extract_date_from_path(csv_path),
@@ -58,7 +58,12 @@ def load_snapshot(csv_path):
 
 def build_stock_summary(code):
     files = sorted(glob.glob(os.path.join(HISTORY_DIR, code, "ccass_*.csv")))
-    snaps = [s for f in files if (s := load_snapshot(f)) and s["date"]]
+    snaps = []
+    for f in files:
+        s = load_snapshot(f)
+        if s and s["date"]:
+            snaps.append(s)
+
     snaps.sort(key=lambda x: x["date"])
     if not snaps:
         return None
@@ -100,7 +105,12 @@ def main():
         if os.path.isdir(os.path.join(HISTORY_DIR, d))
     ) if os.path.exists(HISTORY_DIR) else []
 
-    summary = {code: info for code in stock_dirs if (info := build_stock_summary(code))}
+    summary = {}
+    for code in stock_dirs:
+        info = build_stock_summary(code)
+        if info:
+            summary[code] = info
+
     payload = {
         "updated_hkt": datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M HKT"),
         "stocks": summary,
