@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 from datetime import datetime, timedelta, timezone
 
 # ================= 設定區 =================
-STOCK_CODES_ENV = os.getenv("STOCK_CODES", os.getenv("STOCK_CODE", "06693,01177,00700"))
+STOCK_CODES_ENV = os.getenv("STOCK_CODES", os.getenv("STOCK_CODE", "06693,01177,00697"))
 STOCK_CODES = [c.strip().replace(".HK", "").zfill(5) for c in STOCK_CODES_ENV.split(",") if c.strip()]
 
 DATA_DIR = "data"
