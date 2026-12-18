@@ -1,0 +1,77 @@
+{
+  "updated_hkt": "2026-12-18 22:47 HKT",
+  "stocks": {
+    "00697": {
+      "code": "00697",
+      "snapshots": 1,
+      "latest_date": "2026-12-17",
+      "north_5d": 0,
+      "north_20d": 0,
+      "hsbc_5d": 0,
+      "hsbc_20d": 0,
+      "series": [
+        {
+          "date": "2026-12-17",
+          "north_hold": 1554711310,
+          "hsbc_hold": 405213124,
+          "north_flow": 0,
+          "hsbc_flow": 0
+        }
+      ]
+    },
+    "00700": {
+      "code": "00700",
+      "snapshots": 1,
+      "latest_date": "2026-12-17",
+      "north_5d": 0,
+      "north_20d": 0,
+      "hsbc_5d": 0,
+      "hsbc_20d": 0,
+      "series": [
+        {
+          "date": "2026-12-17",
+          "north_hold": 1121562527,
+          "hsbc_hold": 2934520366,
+          "north_flow": 0,
+          "hsbc_flow": 0
+        }
+      ]
+    },
+    "01177": {
+      "code": "01177",
+      "snapshots": 1,
+      "latest_date": "2026-12-17",
+      "north_5d": 0,
+      "north_20d": 0,
+      "hsbc_5d": 0,
+      "hsbc_20d": 0,
+      "series": [
+        {
+          "date": "2026-12-17",
+          "north_hold": 2632078669,
+          "hsbc_hold": 5741466198,
+          "north_flow": 0,
+          "hsbc_flow": 0
+        }
+      ]
+    },
+    "06693": {
+      "code": "06693",
+      "snapshots": 1,
+      "latest_date": "2026-12-17",
+      "north_5d": 0,
+      "north_20d": 0,
+      "hsbc_5d": 0,
+      "hsbc_20d": 0,
+      "series": [
+        {
+          "date": "2026-12-17",
+          "north_hold": 96245728,
+          "hsbc_hold": 65923281,
+          "north_flow": 0,
+          "hsbc_flow": 0
+        }
+      ]
+    }
+  }
+}
