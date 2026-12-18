@@ -38,5 +38,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ccass_daily.csv latest_report.md
-          git diff --cached --quiet || (git commit -m "Update CCASS CSV and latest_report.md" && git push)
+          git add -A
+          git diff --cached --quiet || (git commit -m "Update CCASS CSV and report" && git push)
