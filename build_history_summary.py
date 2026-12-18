@@ -39,20 +39,16 @@ def load_snapshot(csv_path):
     df.columns = [c.replace("\n", "").replace(" ", "").strip() for c in df.columns]
     id_col = next((c for c in df.columns if "編號" in c), None)
     hold_col = next((c for c in df.columns if c == "持股"), None)
-    chg_col = next((c for c in df.columns if "變動" in c and "具名" not in c), None)
     if not id_col or not hold_col:
         return None
 
     df[id_col] = df[id_col].astype(str).str.strip()
     df["hold_num"] = df[hold_col].apply(clean_int)
-    df["chg_num"] = df[chg_col].apply(clean_int) if chg_col else 0
 
     return {
         "date": extract_date_from_path(csv_path),
         "north_hold": int(df[df[id_col].isin(NORTH_SEATS)]["hold_num"].sum()),
         "hsbc_hold": int(df[df[id_col] == HSBC_SEAT]["hold_num"].sum()),
-        "north_chg_csv": int(df[df[id_col].isin(NORTH_SEATS)]["chg_num"].sum()),
-        "hsbc_chg_csv": int(df[df[id_col] == HSBC_SEAT]["chg_num"].sum()),
     }
 
 
@@ -71,8 +67,9 @@ def build_stock_summary(code):
     series = []
     for i, s in enumerate(snaps):
         if i == 0:
-            north_flow = s["north_chg_csv"]
-            hsbc_flow = s["hsbc_chg_csv"]
+            # 首日無前一日快照對比，淨流設為 0 避免雜訊拉爆柱狀圖 Y 軸
+            north_flow = 0
+            hsbc_flow = 0
         else:
             prev = snaps[i - 1]
             north_flow = s["north_hold"] - prev["north_hold"]
