@@ -47,34 +47,22 @@ def load_snapshot(csv_path):
     df["hold_num"] = df[hold_col].apply(clean_int)
     df["chg_num"] = df[chg_col].apply(clean_num) if chg_col else 0
 
-    north_hold = int(df[df[id_col].isin(NORTH_SEATS)]["hold_num"].sum())
-    hsbc_hold = int(df[df[id_col] == HSBC_SEAT]["hold_num"].sum())
-
-    north_chg_csv = int(df[df[id_col].isin(NORTH_SEATS)]["chg_num"].sum())
-    hsbc_chg_csv = int(df[df[id_col] == HSBC_SEAT]["chg_num"].sum())
-
     return {
         "date": extract_date_from_path(csv_path),
-        "north_hold": north_hold,
-        "hsbc_hold": hsbc_hold,
-        "north_chg_csv": north_chg_csv,
-        "hsbc_chg_csv": hsbc_chg_csv,
+        "north_hold": int(df[df[id_col].isin(NORTH_SEATS)]["hold_num"].sum()),
+        "hsbc_hold": int(df[df[id_col] == HSBC_SEAT]["hold_num"].sum()),
+        "north_chg_csv": int(df[df[id_col].isin(NORTH_SEATS)]["chg_num"].sum()),
+        "hsbc_chg_csv": int(df[df[id_col] == HSBC_SEAT]["chg_num"].sum()),
     }
 
 
 def build_stock_summary(code):
     files = sorted(glob.glob(os.path.join(HISTORY_DIR, code, "ccass_*.csv")))
-    snaps = []
-    for f in files:
-        s = load_snapshot(f)
-        if s and s["date"]:
-            snaps.append(s)
-
+    snaps = [s for f in files if (s := load_snapshot(f)) and s["date"]]
     snaps.sort(key=lambda x: x["date"])
     if not snaps:
         return None
 
-    # 計算每日淨流：優先用相鄰快照持股差；若只有 1 筆則退回 CSV 變動欄
     series = []
     for i, s in enumerate(snaps):
         if i == 0:
@@ -93,18 +81,15 @@ def build_stock_summary(code):
             "hsbc_flow": int(hsbc_flow),
         })
 
-    def sum_last(key, n):
-        return int(sum(x[key] for x in series[-n:]))
-
     return {
         "code": code,
         "snapshots": len(series),
         "latest_date": series[-1]["date"],
-        "north_5d": sum_last("north_flow", 5),
-        "north_20d": sum_last("north_flow", 20),
-        "hsbc_5d": sum_last("hsbc_flow", 5),
-        "hsbc_20d": sum_last("hsbc_flow", 20),
-        "series": series[-30:],  # 保留最近 30 日方便日後擴充圖表
+        "north_5d": int(sum(x["north_flow"] for x in series[-5:])),
+        "north_20d": int(sum(x["north_flow"] for x in series[-20:])),
+        "hsbc_5d": int(sum(x["hsbc_flow"] for x in series[-5:])),
+        "hsbc_20d": int(sum(x["hsbc_flow"] for x in series[-20:])),
+        "series": series[-30:],
     }
 
 
@@ -115,19 +100,14 @@ def main():
         if os.path.isdir(os.path.join(HISTORY_DIR, d))
     ) if os.path.exists(HISTORY_DIR) else []
 
-    summary = {}
-    for code in stock_dirs:
-        info = build_stock_summary(code)
-        if info:
-            summary[code] = info
-
+    summary = {code: info for code in stock_dirs if (info := build_stock_summary(code))}
     payload = {
         "updated_hkt": datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M HKT"),
         "stocks": summary,
     }
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
-    print(f"📊 已產生 {OUT_PATH}（共 {len(summary)} 隻股票）")
+    print(f"已產生 {OUT_PATH}（共 {len(summary)} 隻股票）")
 
 
 if __name__ == "__main__":
