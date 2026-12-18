@@ -2,14 +2,8 @@ name: HKEX CCASS Alert
 
 on:
   schedule:
-    # 週一至週五 HKT 18:30 (UTC 10:30)
     - cron: "30 10 * * 1-5"
-  workflow_dispatch:
-    inputs:
-      stock_codes:
-        description: "港股代碼（逗號分隔）"
-        required: false
-        default: "06693,01177,00697"
+  workflow_dispatch: {}
 
 permissions:
   contents: write
@@ -18,7 +12,7 @@ jobs:
   run-ccass-alert:
     runs-on: ubuntu-latest
     env:
-      STOCK_CODES: ${{ github.event.inputs.stock_codes || '06693,01177,00697' }}
+      STOCK_CODES: "06693,01177,00697"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,9 +33,12 @@ jobs:
       - name: Run CCASS alert scripts
         run: python ccass_alert.py
 
+      - name: Build 5D/20D history summary
+        run: python build_history_summary.py
+
       - name: Commit updated data, history, and reports
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --cached --quiet || (git commit -m "Update multi-stock CCASS data & reports" && git push)
+          git diff --cached --quiet || (git commit -m "Update multi-stock CCASS data & summary" && git push)
