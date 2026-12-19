@@ -97,7 +97,7 @@
       width: 100%;
       border-collapse: collapse;
       font-size: 13px;
-      min-width: 720px;
+      min-width: 820px;
     }
     table.ccass-table th,
     table.ccass-table td {
@@ -129,6 +129,24 @@
     .badge-b01 { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
     .badge-c19 { color: #86efac; border-color: rgba(22, 163, 74, 0.45); background: rgba(22, 163, 74, 0.12); }
     .badge-sb  { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); }
+    .share-bar {
+      display: flex;
+      width: 100%;
+      min-width: 150px;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+      margin-bottom: 4px;
+    }
+    .seg-sb  { background: #38bdf8; height: 100%; }
+    .seg-c19 { background: #16a34a; height: 100%; }
+    .seg-b01 { background: #f59e0b; height: 100%; }
+    .share-text {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
     .grid-3 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -217,13 +235,14 @@
           <th>北水 (A00003+A00004)</th>
           <th>滙豐 (C00019)</th>
           <th>中金 (B01654)</th>
+          <th>三席位佔比（藍北水 / 綠滙豐 / 黃中金）</th>
           <th>籌碼主導結構</th>
           <th>核心觀察重點</th>
           <th>最新日期</th>
         </tr>
       </thead>
       <tbody id="compareTableBody">
-        <tr><td colspan="7" class="hint">載入中…</td></tr>
+        <tr><td colspan="8" class="hint">載入中…</td></tr>
       </tbody>
     </table>
   </div>
@@ -278,6 +297,7 @@
     const fmt = (n) => (n === null || n === undefined || Number.isNaN(Number(n)))
       ? "—"
       : Number(n).toLocaleString("en-US");
+    const pct = (part, total) => total > 0 ? `${(part / total * 100).toFixed(1)}%` : "0.0%";
     const symLog = (v) => (v === null || v === undefined)
       ? null
       : Math.sign(v) * Math.log10(1 + Math.abs(v));
@@ -342,7 +362,7 @@
         if (!info || !Array.isArray(info.series) || info.series.length === 0) {
           tr.innerHTML = `
             <td><strong>${t}.HK</strong></td>
-            <td colspan="6" class="hint">找不到快照資料</td>
+            <td colspan="7" class="hint">找不到快照資料</td>
           `;
           tbody.appendChild(tr);
           return;
@@ -352,6 +372,11 @@
         const sb = Number(latest.southbound_shares ?? 0);
         const c19 = Number(latest.c00019_shares ?? 0);
         const b01 = Number(latest.b01654_shares ?? 0);
+        const total = sb + c19 + b01;
+        const sbW = total > 0 ? (sb / total * 100) : 0;
+        const c19W = total > 0 ? (c19 / total * 100) : 0;
+        const b01W = total > 0 ? (b01 / total * 100) : 0;
+
         const d = latest.date ?? info.latest_date ?? "—";
         if (d > latestOverall) latestOverall = d;
 
@@ -363,6 +388,14 @@
           <td>${fmt(sb)}</td>
           <td>${fmt(c19)}</td>
           <td>${fmt(b01)}</td>
+          <td>
+            <div class="share-bar" title="北水 ${pct(sb, total)} | 滙豐 ${pct(c19, total)} | 中金 ${pct(b01, total)}">
+              <div class="seg-sb" style="width:${sbW.toFixed(2)}%"></div>
+              <div class="seg-c19" style="width:${c19W.toFixed(2)}%"></div>
+              <div class="seg-b01" style="width:${b01W.toFixed(2)}%"></div>
+            </div>
+            <div class="share-text">北水 ${pct(sb, total)} · 滙豐 ${pct(c19, total)} · 中金 ${pct(b01, total)}</div>
+          </td>
           <td><span class="badge ${dom.cls}">${dom.label}</span></td>
           <td class="hint">${note}</td>
           <td class="hint">${d}</td>
