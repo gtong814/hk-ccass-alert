@@ -34,7 +34,10 @@ jobs:
         run: python ccass_alert.py
 
       - name: Build 5D/20D history summary
-        run: python build_history_summary.py
+        run: |
+          ls -la data/
+          python summary.py --csv data/ccass_history.csv --out history_summary.json
+
 
       - name: Commit updated data, history, and reports
         run: |
