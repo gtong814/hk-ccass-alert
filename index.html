@@ -89,6 +89,46 @@
     .kpi-val { font-size: 24px; font-weight: 700; margin: 6px 0; }
     .up { color: var(--up); }
     .down { color: var(--down); }
+    .table-wrap {
+      overflow-x: auto;
+      margin-bottom: 14px;
+    }
+    table.ccass-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      min-width: 720px;
+    }
+    table.ccass-table th,
+    table.ccass-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    table.ccass-table th {
+      color: var(--muted);
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    table.ccass-table tr.active-row {
+      background: rgba(56, 189, 248, 0.08);
+    }
+    table.ccass-table tr:hover {
+      background: rgba(255, 255, 255, 0.03);
+      cursor: pointer;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .badge-b01 { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
+    .badge-c19 { color: #86efac; border-color: rgba(22, 163, 74, 0.45); background: rgba(22, 163, 74, 0.12); }
+    .badge-sb  { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); }
     .grid-3 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -165,6 +205,29 @@
     </div>
   </div>
 
+  <div class="card table-wrap">
+    <div class="chart-head">
+      <span class="chart-title">三股 CCASS 持倉結構對比表（點擊列可切換上方股票）</span>
+      <span class="hint" id="tableDateMeta">依最新快照自動更新</span>
+    </div>
+    <table class="ccass-table">
+      <thead>
+        <tr>
+          <th>股份代號</th>
+          <th>北水 (A00003+A00004)</th>
+          <th>滙豐 (C00019)</th>
+          <th>中金 (B01654)</th>
+          <th>籌碼主導結構</th>
+          <th>核心觀察重點</th>
+          <th>最新日期</th>
+        </tr>
+      </thead>
+      <tbody id="compareTableBody">
+        <tr><td colspan="7" class="hint">載入中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
   <div class="grid-3">
     <div class="card">
       <div class="chart-head">
@@ -199,6 +262,11 @@
 
   <script>
     const TICKERS = ["06693", "01177", "00697"];
+    const TICKER_NOTES = {
+      "06693": "高度集中於 B01654，重點盯實中金有冇明顯減倉或搬倉",
+      "01177": "主要睇滙豐與北水有冇共振或背離（中金佔比極細可忽略）",
+      "00697": "北水定價權較高，優先睇 A00003+A00004 嘅持續淨流"
+    };
     let currentTicker = "06693";
     let currentPreset = "all";
     let customStart = "";
@@ -246,6 +314,67 @@
       return bucket[ticker] ?? bucket[`${ticker}.HK`] ?? bucket[String(Number(ticker))] ?? null;
     }
 
+    function getDominantTag(sb, c19, b01) {
+      const maxVal = Math.max(sb, c19, b01);
+      if (maxVal <= 0) return { label: "無資料", cls: "" };
+      if (b01 === maxVal) return { label: "中金主導型", cls: "badge-b01" };
+      if (c19 === maxVal) return { label: "外資（滙豐）主導型", cls: "badge-c19" };
+      return { label: "北水主導型", cls: "badge-sb" };
+    }
+
+    function renderCompareTable() {
+      const tbody = document.getElementById("compareTableBody");
+      tbody.innerHTML = "";
+      let latestOverall = "";
+
+      TICKERS.forEach((t) => {
+        const info = getTickerInfo(summaryData, t);
+        const tr = document.createElement("tr");
+        if (t === currentTicker) tr.className = "active-row";
+        tr.onclick = () => {
+          currentTicker = t;
+          document.getElementById("csvLink").href = `./data/${t}_daily.csv`;
+          renderTabs();
+          renderCompareTable();
+          renderDashboard();
+        };
+
+        if (!info || !Array.isArray(info.series) || info.series.length === 0) {
+          tr.innerHTML = `
+            <td><strong>${t}.HK</strong></td>
+            <td colspan="6" class="hint">找不到快照資料</td>
+          `;
+          tbody.appendChild(tr);
+          return;
+        }
+
+        const latest = info.series[info.series.length - 1];
+        const sb = Number(latest.southbound_shares ?? 0);
+        const c19 = Number(latest.c00019_shares ?? 0);
+        const b01 = Number(latest.b01654_shares ?? 0);
+        const d = latest.date ?? info.latest_date ?? "—";
+        if (d > latestOverall) latestOverall = d;
+
+        const dom = getDominantTag(sb, c19, b01);
+        const note = TICKER_NOTES[t] ?? "觀察北水、滙豐與中金淨流共振或背離";
+
+        tr.innerHTML = `
+          <td><strong>${t}.HK</strong></td>
+          <td>${fmt(sb)}</td>
+          <td>${fmt(c19)}</td>
+          <td>${fmt(b01)}</td>
+          <td><span class="badge ${dom.cls}">${dom.label}</span></td>
+          <td class="hint">${note}</td>
+          <td class="hint">${d}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById("tableDateMeta").textContent = latestOverall
+        ? `最新快照日期：${latestOverall}`
+        : "依最新快照自動更新";
+    }
+
     function filterSeries(series) {
       if (!Array.isArray(series)) return [];
       if (currentPreset === "dec1_18") {
@@ -286,6 +415,7 @@
           currentTicker = t;
           document.getElementById("csvLink").href = `./data/${t}_daily.csv`;
           renderTabs();
+          renderCompareTable();
           renderDashboard();
         };
         box.appendChild(btn);
@@ -429,6 +559,7 @@
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           summaryData = await res.json();
           document.getElementById("rawJsonLink").href = path;
+          renderCompareTable();
           renderDashboard();
           return;
         } catch (err) {
