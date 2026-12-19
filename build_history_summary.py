@@ -54,6 +54,19 @@ def _parse_int(val: Any) -> int:
     return int(round(float(s)))
 
 
+def _read_csv_safe(csv_path: Path) -> pd.DataFrame | None:
+    if not csv_path.exists() or csv_path.stat().st_size == 0:
+        return None
+    for enc in ("utf-8-sig", "utf-8", "cp950", "big5"):
+        try:
+            df = pd.read_csv(csv_path, encoding=enc)
+            if not df.empty:
+                return df
+        except Exception:
+            continue
+    return None
+
+
 def _infer_date_from_path(path: Path, manifest: dict[str, Any] | None) -> str | None:
     if isinstance(manifest, dict):
         for key in ("date", "snapshot_date", "as_of", "latest_date"):
@@ -66,12 +79,9 @@ def _infer_date_from_path(path: Path, manifest: dict[str, Any] | None) -> str | 
     return f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
 
 
-def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str | None) -> dict[str, Any] | None:
-    if not csv_path.exists() or csv_path.stat().st_size == 0:
-        return None
-
-    df = pd.read_csv(csv_path)
-    if df.empty:
+def _extract_snapshot_from_csv(csv_path: Path, fallback_date: str | None) -> dict[str, Any] | None:
+    df = _read_csv_safe(csv_path)
+    if df is None or df.empty:
         return None
 
     date_col = _find_col(df, DATE_COLS)
@@ -100,7 +110,8 @@ def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str |
         vals = df[date_col].dropna().astype(str).str.strip()
         vals = vals[vals != ""]
         if not vals.empty:
-            dt = str(vals.mode().iloc[0] if not vals.mode().empty else vals.iloc[-1])[:10]
+            mode_vals = vals.mode()
+            dt = str(mode_vals.iloc[0] if not mode_vals.empty else vals.iloc[-1])[:10]
     if not dt:
         dt = pd.Timestamp.utcnow().strftime("%Y-%m-%d")
 
@@ -128,9 +139,9 @@ def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str |
     }
 
 
-def _load_existing_series(data_dir: Path, out_path: Path) -> dict[str, list[dict[str, Any]]]:
-    out: dict[str, list[dict[str, Any]]] = {}
-    for candidate in (data_dir / "history_summary.json", out_path):
+def _load_existing_tickers(data_dir: Path, out_path: Path) -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = {}
+    for candidate in (out_path, data_dir / "history_summary.json"):
         if not candidate.exists():
             continue
         try:
@@ -142,10 +153,9 @@ def _load_existing_series(data_dir: Path, out_path: Path) -> dict[str, list[dict
             continue
         for raw_t, info in tickers.items():
             t = _norm_ticker(raw_t)
-            series = info.get("series") if isinstance(info, dict) else None
-            if isinstance(series, list):
-                out.setdefault(t, []).extend(series)
-    return out
+            if isinstance(info, dict) and isinstance(info.get("series"), list) and len(info["series"]) > 0:
+                result.setdefault(t, info)
+    return result
 
 
 def _rolling_sum(series: list[dict[str, Any]], key: str, window: int) -> int:
@@ -168,32 +178,28 @@ def build_summary(
         except Exception:
             manifest = None
 
-    merged_by_ticker = _load_existing_series(data_dir, out_path)
-    tracked = {_norm_ticker(t) for t in tickers} | set(merged_by_ticker.keys())
-
-    for p in data_dir.glob("*_daily.csv"):
-        t = _norm_ticker(p.stem.replace("_daily", ""))
-        if t in {_norm_ticker(x) for x in tickers}:
-            tracked.add(t)
-
+    existing_tickers = _load_existing_tickers(data_dir, out_path)
+    tracked = sorted({_norm_ticker(t) for t in tickers})
     tickers_payload: dict[str, dict[str, Any]] = {}
 
-    for ticker in sorted(tracked):
+    for ticker in tracked:
         by_date: dict[str, dict[str, Any]] = {}
 
-        for old in merged_by_ticker.get(ticker, []):
-            dt = str(old.get("date", ""))[:10]
-            if dt and dt != "unknown":
-                by_date[dt] = {
-                    "date": dt,
-                    "southbound_shares": _parse_int(old.get("southbound_shares")),
-                    "c00019_shares": _parse_int(old.get("c00019_shares")),
-                    "b01654_shares": _parse_int(old.get("b01654_shares")),
-                }
+        old_info = existing_tickers.get(ticker)
+        if old_info:
+            for old in old_info.get("series", []):
+                dt = str(old.get("date", ""))[:10]
+                if dt and dt != "unknown":
+                    by_date[dt] = {
+                        "date": dt,
+                        "southbound_shares": _parse_int(old.get("southbound_shares")),
+                        "c00019_shares": _parse_int(old.get("c00019_shares")),
+                        "b01654_shares": _parse_int(old.get("b01654_shares")),
+                    }
 
         for suffix in ("_prev.csv", "_daily.csv"):
             csv_file = data_dir / f"{ticker}{suffix}"
-            snap = _extract_snapshot_from_csv(csv_file, ticker, _infer_date_from_path(csv_file, manifest))
+            snap = _extract_snapshot_from_csv(csv_file, _infer_date_from_path(csv_file, manifest))
             if snap and snap["date"] != "unknown":
                 by_date[snap["date"]] = {
                     "date": snap["date"],
@@ -203,6 +209,10 @@ def build_summary(
                 }
 
         ordered_dates = sorted(by_date.keys())
+        if not ordered_dates and old_info:
+            tickers_payload[ticker] = old_info
+            continue
+
         series: list[dict[str, Any]] = []
         prev_sb: int | None = None
         prev_c19: int | None = None
@@ -260,19 +270,18 @@ def build_summary(
         "tickers": tickers_payload,
     }
 
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    (data_dir / "history_summary.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    out_path.write_text(text, encoding="utf-8")
+    (data_dir / "history_summary.json").write_text(text, encoding="utf-8")
     return payload
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build history_summary.json from per-ticker CCASS CSVs.")
-    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR, help="Directory with *_daily.csv / *_prev.csv")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH, help="Output JSON path")
-    parser.add_argument("--tickers", nargs="*", default=list(DEFAULT_TICKERS), help="Tickers to track")
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH)
+    parser.add_argument("--tickers", nargs="*", default=list(DEFAULT_TICKERS))
     return parser.parse_args()
 
 
