@@ -1,396 +1,307 @@
 <!DOCTYPE html>
-<html lang="zh-HK">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>hk-ccass-alert · 多股 CCASS 籌碼監控面板</title>
+  <title>hk-ccass-alert · 多股 CCASS 監控</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg: #0b1020;
-      --panel1: #121a30;
-      --panel2: #182340;
-      --border: #27365e;
-      --text: #e6ecf8;
-      --muted: #93a4c7;
+      --bg: #0b1120;
+      --panel: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --up: #16a34a;
+      --down: #dc2626;
       --accent: #38bdf8;
-      --up: #4ade80;
-      --down: #f87171;
-      --warn: #facc15;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.55;
+      padding: 16px;
     }
-    .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 18px 56px; }
-    header {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; margin-bottom: 18px;
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
     }
-    h1 { margin: 0; font-size: 20px; }
-    .meta { color: var(--muted); font-size: 13px; }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
-    .tab-btn, .act-btn {
-      background: var(--panel1); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; text-decoration: none;
+    .tabs, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, a.btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 14px;
     }
-    .tab-btn.active { background: var(--accent); color: #061021; border-color: var(--accent); font-weight: 700; }
-    .act-btn:hover, .tab-btn:hover { border-color: var(--accent); }
-    .spacer { flex: 1; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-    @media (max-width: 900px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    .notice {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fde68a;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
     .card {
-      background: linear-gradient(180deg, var(--panel2), var(--panel1));
-      border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
     }
-    .card-label { color: var(--muted); font-size: 12px; }
-    .card-val { font-size: 22px; font-weight: 700; margin: 4px 0; }
-    .card-sub { color: var(--muted); font-size: 12px; }
+    .kpi-label { color: var(--muted); font-size: 13px; }
+    .kpi-val { font-size: 26px; font-weight: 700; margin: 6px 0; }
     .up { color: var(--up); }
     .down { color: var(--down); }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
-    .chart-box { position: relative; height: 290px; }
-    .notice {
-      background: rgba(250, 204, 21, 0.08); border: 1px solid rgba(250, 204, 21, 0.35);
-      color: var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px;
-      display: none;
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
     }
-    .winrate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-    .wr-item { background: var(--panel1); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 13px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
-    th { color: var(--muted); font-weight: 600; }
-    .table-wrap { max-height: 360px; overflow: auto; }
-    pre.report {
-      white-space: pre-wrap; background: var(--panel1); border: 1px solid var(--border);
-      border-radius: 10px; padding: 14px; font-size: 13px; max-height: 360px; overflow: auto; margin: 0;
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
     }
-    .drawer { display: none; margin-bottom: 16px; }
-    .drawer.open { display: block; }
+    .chart-title { font-size: 14px; font-weight: 600; }
+    .hint { font-size: 12px; color: var(--muted); }
+    canvas { width: 100% !important; height: 250px !important; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div>
-        <h1>hk-ccass-alert · 多股 CCASS 籌碼監控面板</h1>
-        <div class="meta" id="metaLine">目前股票：06693.HK · 來源：data/06693_daily.csv · 更新：載入中…</div>
-      </div>
-    </header>
-
-    <div class="toolbar">
-      <button class="tab-btn active" data-code="06693">06693.HK</button>
-      <button class="tab-btn" data-code="01177">01177.HK</button>
-      <button class="tab-btn" data-code="00697">00697.HK</button>
-      <div class="spacer"></div>
-      <button class="act-btn" id="btnRefresh">重新整理</button>
-      <button class="act-btn" id="btnReport">原始報告</button>
-      <a class="act-btn" id="btnCsv" href="data/06693_daily.csv" download>下載 CSV</a>
-      <a class="act-btn" href="https://github.com/gtong814/hk-ccass-alert/actions" target="_blank" rel="noopener">Actions</a>
-    </div>
-
-    <div class="notice" id="noticeBox"></div>
-
-    <div class="grid-4">
-      <div class="card">
-        <div class="card-label">北水 5 日累計淨流</div>
-        <div class="card-val" id="kNorth5">-</div>
-        <div class="card-sub" id="kSnapInfo">快照 - 日</div>
-      </div>
-      <div class="card">
-        <div class="card-label">北水 20 日累計淨流</div>
-        <div class="card-val" id="kNorth20">-</div>
-        <div class="card-sub" id="kLatestDate">截至 -</div>
-      </div>
-      <div class="card">
-        <div class="card-label">滙豐 5 日累計淨流 (C00019)</div>
-        <div class="card-val" id="kHsbc5">-</div>
-        <div class="card-sub">C00019</div>
-      </div>
-      <div class="card">
-        <div class="card-label">滙豐 20 日累計淨流 (C00019)</div>
-        <div class="card-val" id="kHsbc20">-</div>
-        <div class="card-sub">C00019</div>
-      </div>
-    </div>
-
-    <div class="drawer card" id="reportDrawer">
-      <div class="card-label" style="margin-bottom:8px;">原始報告</div>
-      <pre class="report" id="reportContent">載入中…</pre>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-label" style="margin-bottom:8px;">歷史持股走勢 (history_summary.json)</div>
-        <div class="chart-box"><canvas id="holdChart"></canvas></div>
-      </div>
-      <div class="card">
-        <div class="card-label" style="margin-bottom:8px;">多日淨流柱狀圖（北水 vs 滙豐）</div>
-        <div class="chart-box"><canvas id="flowChart"></canvas></div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px;">
-      <div class="card-label" style="margin-bottom:8px;">籌碼勝率統計 (winrate_summary_{code}.json)</div>
-      <div class="winrate-grid" id="winrateBox">
-        <div class="wr-item">尚未產生勝率 JSON，累積足夠快照並執行 ccass_winrate.py 後會自動顯示。</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-label" style="margin-bottom:8px;">中央結算席位明細</div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>編號</th>
-              <th>名稱</th>
-              <th>持股</th>
-              <th>變動</th>
-              <th>持股%</th>
-              <th>最後持股</th>
-            </tr>
-          </thead>
-          <tbody id="seatTbody">
-            <tr><td colspan="6">載入中…</td></tr>
-          </tbody>
-        </table>
-      </div>
+  <div class="topbar">
+    <div class="tabs" id="tickerTabs"></div>
+    <div class="actions">
+      <button id="scaleToggleBtn" type="button">流量比例：對稱縮放</button>
+      <button id="refreshBtn" type="button">重新整理</button>
+      <a class="btn" href="./history_summary.json" target="_blank">原始 JSON</a>
+      <a class="btn" href="./data/ccass_history.csv" download>下載 CSV</a>
     </div>
   </div>
 
+  <div class="notice" id="noticeBar">載入中…</div>
+
+  <div class="kpis">
+    <div class="card">
+      <div class="kpi-label">北水 5 日累計淨流 (A00003+A00004)</div>
+      <div class="kpi-val" id="sb5d">-</div>
+      <div class="hint" id="sbMeta">-</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">北水 20 日累計淨流</div>
+      <div class="kpi-val" id="sb20d">-</div>
+      <div class="hint" id="latestDateMeta">-</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">滙豐 5 日累計淨流 (C00019)</div>
+      <div class="kpi-val" id="c19_5d">-</div>
+      <div class="hint">C00019</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">滙豐 20 日累計淨流 (C00019)</div>
+      <div class="kpi-val" id="c19_20d">-</div>
+      <div class="hint">C00019</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="chart-head">
+        <span class="chart-title">北水持股走勢 (A00003+A00004)</span>
+        <span class="hint">獨立刻度，避免雙軸誤導</span>
+      </div>
+      <canvas id="sbHoldChart"></canvas>
+    </div>
+    <div class="card">
+      <div class="chart-head">
+        <span class="chart-title">滙豐持股走勢 (C00019)</span>
+        <span class="hint">獨立刻度</span>
+      </div>
+      <canvas id="c19HoldChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="chart-head">
+      <span class="chart-title">每日淨流對比（綠升紅跌）</span>
+      <span class="hint" id="flowNote">首日為基準日，無前日差值</span>
+    </div>
+    <canvas id="flowChart"></canvas>
+  </div>
+
   <script>
-    const STOCKS = {
-      "06693": "6693.HK",
-      "01177": "1177.HK",
-      "00697": "0697.HK",
-    };
-    let currentCode = "06693";
-    let holdChart = null;
-    let flowChart = null;
+    const TICKERS = ["06693", "01177", "00697"];
+    let currentTicker = "06693";
+    let useSymLog = true;
+    let summaryData = null;
+    const charts = {};
 
-    const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    const fmtNum = (n) => {
-      const v = Number(n || 0);
-      return (v > 0 ? "+" : "") + v.toLocaleString("en-US");
-    };
-    const clsFlow = (n) => (Number(n) > 0 ? "up" : Number(n) < 0 ? "down" : "");
+    const fmt = (n) => (n === null || n === undefined || Number.isNaN(n)) ? "—" : Number(n).toLocaleString("en-US");
+    const symLog = (v) => (v === null || v === undefined) ? null : Math.sign(v) * Math.log10(1 + Math.abs(v));
 
-    function showNotice(msg) {
-      const el = document.getElementById("noticeBox");
-      if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
-      el.style.display = "block";
-      el.textContent = msg;
+    function setKpi(id, val) {
+      const el = document.getElementById(id);
+      el.textContent = fmt(val);
+      el.className = "kpi-val " + (val > 0 ? "up" : val < 0 ? "down" : "");
     }
 
-    function parseCsv(text) {
-      const lines = text.trim().split(/\r?\n/);
-      if (lines.length < 2) return [];
-      const headers = lines[0].split(",").map((h) => h.trim());
-      return lines.slice(1).map((line) => {
-        const cols = line.split(",");
-        const row = {};
-        headers.forEach((h, i) => { row[h] = (cols[i] || "").trim(); });
-        return row;
+    function renderTabs() {
+      const box = document.getElementById("tickerTabs");
+      box.innerHTML = "";
+      TICKERS.forEach((t) => {
+        const btn = document.createElement("button");
+        btn.textContent = `${t}.HK`;
+        btn.className = t === currentTicker ? "active" : "";
+        btn.onclick = () => {
+          currentTicker = t;
+          renderTabs();
+          renderDashboard();
+        };
+        box.appendChild(btn);
       });
     }
 
-    function renderCharts(series) {
-      const up = cssVar("--up") || "#4ade80";
-      const down = cssVar("--down") || "#f87171";
-      const accent = cssVar("--accent") || "#38bdf8";
-      const muted = cssVar("--muted") || "#93a4c7";
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        charts[key] = null;
+      }
+    }
 
-      const labels = series.map((d) => d.date);
-      const northHold = series.map((d) => Number(d.north_hold || 0));
-      const hsbcHold = series.map((d) => Number(d.hsbc_hold || 0));
-      const northFlow = series.map((d) => Number(d.north_flow || 0));
-      const hsbcFlow = series.map((d) => Number(d.hsbc_flow || 0));
+    function renderDashboard() {
+      const info = summaryData?.tickers?.[currentTicker];
+      if (!info || !Array.isArray(info.series) || info.series.length === 0) {
+        document.getElementById("noticeBar").textContent = `找不到 ${currentTicker}.HK 嘅 history_summary.json 資料。`;
+        return;
+      }
 
-      if (holdChart) holdChart.destroy();
-      holdChart = new Chart(document.getElementById("holdChart"), {
+      const days = info.snapshot_days ?? info.series.length;
+      const notice = document.getElementById("noticeBar");
+      if (days < 6) {
+        notice.textContent = `提示：快照僅 ${days} 日（建議滿 6 日以上再看 5 日淨流與勝率；首日為基準日，無前日差值）。`;
+      } else {
+        notice.textContent = `已載入 ${days} 日快照，最新日期：${info.latest_date ?? "—"}。`;
+      }
+
+      setKpi("sb5d", info.sb_5d);
+      setKpi("sb20d", info.sb_20d);
+      setKpi("c19_5d", info.c19_5d);
+      setKpi("c19_20d", info.c19_20d);
+      document.getElementById("sbMeta").textContent = `快照 ${days} 日`;
+      document.getElementById("latestDateMeta").textContent = `截至 ${info.latest_date ?? "—"}`;
+
+      const labels = info.series.map((r) => r.date);
+      const sbShares = info.series.map((r) => r.southbound_shares);
+      const c19Shares = info.series.map((r) => r.c00019_shares);
+
+      destroyChart("sbHold");
+      charts.sbHold = new Chart(document.getElementById("sbHoldChart"), {
         type: "line",
         data: {
           labels,
-          datasets: [
-            { label: "北水持股 (A00003+A00004)", data: northHold, borderColor: accent, tension: 0.25, yAxisID: "y" },
-            { label: "滙豐持股 (C00019)", data: hsbcHold, borderColor: up, tension: 0.25, yAxisID: "y1" },
-          ],
+          datasets: [{ label: "北水持股", data: sbShares, borderColor: "#38bdf8", tension: 0.15, pointRadius: 4 }]
         },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: muted } } },
-          scales: {
-            x: { ticks: { color: muted } },
-            y: { position: "left", ticks: { color: muted } },
-            y1: { position: "right", grid: { drawOnChartArea: false }, ticks: { color: muted } },
-          },
-        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
       });
 
-      if (flowChart) flowChart.destroy();
-      flowChart = new Chart(document.getElementById("flowChart"), {
+      destroyChart("c19Hold");
+      charts.c19Hold = new Chart(document.getElementById("c19HoldChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{ label: "C00019 持股", data: c19Shares, borderColor: "#16a34a", tension: 0.15, pointRadius: 4 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      const sbRaw = info.series.map((r) => r.southbound_flow ?? 0);
+      const c19Raw = info.series.map((r) => r.c00019_flow ?? 0);
+      const sbPlot = useSymLog ? sbRaw.map(symLog) : sbRaw;
+      const c19Plot = useSymLog ? c19Raw.map(symLog) : c19Raw;
+
+      destroyChart("flow");
+      charts.flow = new Chart(document.getElementById("flowChart"), {
         type: "bar",
         data: {
           labels,
           datasets: [
-        {
-          label: "北水每日淨流",
-          data: northFlow,
-          backgroundColor: northFlow.map((v) => (v >= 0 ? "#4ade80" : "#ef4444")),
-          borderColor: northFlow.map((v) => (v >= 0 ? "#22c55e" : "#dc2626")),
-          borderWidth: 1,
-          maxBarThickness: 36,
-          barPercentage: 0.45,
-          categoryPercentage: 0.65,
-        },
-        {
-          label: "滙豐每日淨流",
-          data: hsbcFlow,
-          backgroundColor: hsbcFlow.map((v) => (v >= 0 ? "#86efac" : "#f87171")),
-          borderColor: hsbcFlow.map((v) => (v >= 0 ? "#4ade80" : "#ef4444")),
-          borderWidth: 1,
-          maxBarThickness: 36,
-          barPercentage: 0.45,
-          categoryPercentage: 0.65,
-        },
-
-          ],
+            {
+              label: "北水每日淨流",
+              data: sbPlot,
+              backgroundColor: sbRaw.map((v) => (v >= 0 ? "#16a34a" : "#dc2626"))
+            },
+            {
+              label: "C00019 每日淨流",
+              data: c19Plot,
+              backgroundColor: c19Raw.map((v) => (v >= 0 ? "#4ade80" : "#f87171"))
+            }
+          ]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: muted } } },
-          scales: {
-            x: { ticks: { color: muted }, grid: { display: false } },
-            y: { ticks: { color: muted }, beginAtZero: true },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const rawArr = ctx.datasetIndex === 0 ? sbRaw : c19Raw;
+                  const row = info.series[ctx.dataIndex];
+                  const tag = row?.is_baseline ? "（基準日）" : "";
+                  return `${ctx.dataset.label}: ${fmt(rawArr[ctx.dataIndex])}${tag}`;
+                }
+              }
+            }
           },
-        },
+          scales: {
+            y: {
+              ticks: {
+                callback: (v) => useSymLog ? `log(${Number(v).toFixed(1)})` : fmt(v)
+              }
+            }
+          }
+        }
       });
     }
 
-    function renderWinrate(data) {
-      const box = document.getElementById("winrateBox");
-      if (!data || !Array.isArray(data.scenarios) || data.scenarios.length === 0) {
-        box.innerHTML = '<div class="wr-item">尚無可用勝率樣本（需累積足夠快照並執行 ccass_winrate.py）。</div>';
-        return;
-      }
-      box.innerHTML = data.scenarios.map((s) => {
-        const h5 = s.horizons && s.horizons["5d"];
-        const line5 = h5
-          ? `5日：勝率 ${h5.win_rate_pct}% | 期望值 ${h5.expectancy_pct}% (n=${h5.n})`
-          : "5日：樣本不足";
-        return `<div class="wr-item"><strong>${s.scenario}</strong><br/><span class="meta">觸發 ${s.triggers} 次 · ${line5}</span></div>`;
-      }).join("");
+    async function loadSummary() {
+      const res = await fetch(`./history_summary.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      summaryData = await res.json();
+      renderDashboard();
     }
 
-    async function loadDashboard(code) {
-      currentCode = code;
-      const ts = Date.now();
-      const warnings = [];
-
-      document.querySelectorAll(".tab-btn").forEach((b) => {
-        b.classList.toggle("active", b.dataset.code === code);
-      });
-      document.getElementById("btnCsv").href = `data/${code}_daily.csv`;
-
-      let histJson = null;
-      try {
-        const r = await fetch(`data/history_summary.json?t=${ts}`);
-        if (r.ok) histJson = await r.json();
-        else warnings.push(`history_summary.json (${r.status})`);
-      } catch { warnings.push("history_summary.json (網路錯誤)"); }
-
-      const stockHist = histJson && histJson.stocks ? histJson.stocks[code] : null;
-      if (stockHist) {
-        const n5 = Number(stockHist.north_5d || 0);
-        const n20 = Number(stockHist.north_20d || 0);
-        const h5 = Number(stockHist.hsbc_5d || 0);
-        const h20 = Number(stockHist.hsbc_20d || 0);
-
-        const elN5 = document.getElementById("kNorth5");
-        const elN20 = document.getElementById("kNorth20");
-        const elH5 = document.getElementById("kHsbc5");
-        const elH20 = document.getElementById("kHsbc20");
-
-        elN5.textContent = fmtNum(n5); elN5.className = `card-val ${clsFlow(n5)}`;
-        elN20.textContent = fmtNum(n20); elN20.className = `card-val ${clsFlow(n20)}`;
-        elH5.textContent = fmtNum(h5); elH5.className = `card-val ${clsFlow(h5)}`;
-        elH20.textContent = fmtNum(h20); elH20.className = `card-val ${clsFlow(h20)}`;
-
-        document.getElementById("kSnapInfo").textContent = `快照 ${stockHist.snapshots || 0} 日`;
-        document.getElementById("kLatestDate").textContent = `截至 ${stockHist.latest_date || "-"}`;
-        renderCharts(stockHist.series || []);
-      } else {
-        renderCharts([]);
-      }
-
-      document.getElementById("metaLine").textContent =
-        `目前股票：${STOCKS[code]} · 來源：data/${code}_daily.csv · 更新：${(histJson && histJson.updated_hkt) || "未知"}`;
-
-      try {
-        const r = await fetch(`data/${code}_daily.csv?t=${ts}`);
-        if (!r.ok) throw new Error(r.status);
-        const rows = parseCsv(await r.text());
-        document.getElementById("seatTbody").innerHTML = rows.slice(0, 80).map((row) => {
-          const chg = Number(row["變動"] || 0);
-          return `<tr>
-            <td>${row["中央結算系統編號"] || ""}</td>
-            <td>${row["名稱"] || ""}</td>
-            <td>${row["持股"] || ""}</td>
-            <td class="${clsFlow(chg)}">${row["變動"] || ""}</td>
-            <td>${row["持股%"] || ""}</td>
-            <td>${row["最後持股"] || ""}</td>
-          </tr>`;
-        }).join("") || '<tr><td colspan="6">無資料</td></tr>';
-      } catch {
-        warnings.push(`${code}_daily.csv`);
-        document.getElementById("seatTbody").innerHTML = '<tr><td colspan="6">無法載入 CSV</td></tr>';
-      }
-
-      try {
-        const r = await fetch(`data/winrate_summary_${code}.json?t=${ts}`);
-        renderWinrate(r.ok ? await r.json() : null);
-      } catch { renderWinrate(null); }
-
-      const drawer = document.getElementById("reportDrawer");
-      if (drawer.classList.contains("open")) {
-        await loadReport(code, ts);
-      }
-
-      if (stockHist && Number(stockHist.snapshots || 0) < 6) {
-        warnings.push(`快照僅 ${stockHist.snapshots} 日（建議滿 6 日以上再看 5 日淨流與勝率）`);
-      }
-      showNotice(warnings.length ? `提示：${warnings.join(" / ")}` : "");
-    }
-
-    async function loadReport(code, ts = Date.now()) {
-      const pre = document.getElementById("reportContent");
-      try {
-        const r = await fetch(`data/${code}_report.md?t=${ts}`);
-        pre.textContent = r.ok ? await r.text() : `找不到 data/${code}_report.md (${r.status})`;
-      } catch {
-        pre.textContent = `讀取 data/${code}_report.md 失敗`;
-      }
-    }
-
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => loadDashboard(btn.dataset.code));
-    });
-    document.getElementById("btnRefresh").addEventListener("click", () => loadDashboard(currentCode));
-    document.getElementById("btnReport").addEventListener("click", async () => {
-      const drawer = document.getElementById("reportDrawer");
-      drawer.classList.toggle("open");
-      if (drawer.classList.contains("open")) await loadReport(currentCode);
+    document.getElementById("refreshBtn").onclick = () => loadSummary().catch((e) => {
+      document.getElementById("noticeBar").textContent = `重新整理失敗：${e.message}`;
     });
 
-    loadDashboard(currentCode);
+    document.getElementById("scaleToggleBtn").onclick = (e) => {
+      useSymLog = !useSymLog;
+      e.target.textContent = `流量比例：${useSymLog ? "對稱縮放" : "原始股數"}`;
+      renderDashboard();
+    };
+
+    renderTabs();
+    loadSummary().catch((e) => {
+      document.getElementById("noticeBar").textContent = `載入失敗：${e.message}`;
+    });
   </script>
 </body>
 </html>
