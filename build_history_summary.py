@@ -12,12 +12,30 @@ import pandas as pd
 DEFAULT_DATA_DIR = Path("data")
 DEFAULT_OUT_PATH = Path("history_summary.json")
 DEFAULT_TICKERS = ("06693", "01177", "00697")
+
 SB_IDS = {"A00003", "A00004"}
+BROKER_KEYS = {
+    "c00019": ("C00019", ("HSBC", "滙豐", "匯豐")),
+    "b01654": ("B01654", ("中國國際金融", "CICC")),
+    "b01274": ("B01274", ("MORGAN STANLEY", "摩根士丹利")),
+    "b01451": ("B01451", ("GOLDMAN SACHS", "高盛")),
+    "b01224": ("B01224", ("MERRILL LYNCH", "BOFA", "美林")),
+    "b01110": ("B01110", ("J.P. MORGAN", "JP MORGAN", "摩根大通")),
+    "c00010": ("C00010", ("CITIBANK", "CITI", "花旗")),
+}
 
 
 def _norm_ticker(v: Any) -> str:
     digits = "".join(ch for ch in str(v) if ch.isdigit())
     return digits.zfill(5) if digits else str(v).strip().upper()
+
+
+def _norm_pid(v: Any) -> str:
+    s = str(v).strip().upper()
+    m = re.match(r"^([A-Z])0*(\d+)$", s)
+    if m:
+        return f"{m.group(1)}{m.group(2).zfill(5)}"
+    return s
 
 
 def _to_int(v: Any) -> int:
@@ -52,6 +70,13 @@ def _find_col(df: pd.DataFrame, keys: tuple[str, ...]) -> str | None:
     return None
 
 
+def _empty_shares_record(snap_date: str) -> dict[str, Any]:
+    rec: dict[str, Any] = {"date": snap_date, "southbound_shares": 0}
+    for k in BROKER_KEYS:
+        rec[f"{k}_shares"] = 0
+    return rec
+
+
 def _parse_snapshot(path: Path, fallback_date: str) -> dict[str, Any] | None:
     df = _read_csv(path)
     if df is None:
@@ -73,25 +98,20 @@ def _parse_snapshot(path: Path, fallback_date: str) -> dict[str, Any] | None:
             if m:
                 snap_date = m.group(0)
 
-    sb = c19 = b01 = 0
+    rec = _empty_shares_record(snap_date)
     for _, row in df.iterrows():
-        pid = str(row[id_col]).strip().upper()
+        pid = _norm_pid(row[id_col])
         pname = str(row[name_col]).upper() if name_col and pd.notna(row[name_col]) else ""
         sh = _to_int(row[share_col])
 
         if pid in SB_IDS or "CHINA CONNECT" in pname or "中國證券登記結算" in pname:
-            sb += sh
-        if pid == "C00019" or "HSBC" in pname or "滙豐" in pname or "匯豐" in pname:
-            c19 += sh
-        if pid == "B01654" or "中國國際金融" in pname:
-            b01 += sh
+            rec["southbound_shares"] += sh
 
-    return {
-        "date": snap_date,
-        "southbound_shares": sb,
-        "c00019_shares": c19,
-        "b01654_shares": b01,
-    }
+        for k, (code, names) in BROKER_KEYS.items():
+            if pid == code or any(n in pname for n in names):
+                rec[f"{k}_shares"] += sh
+
+    return rec
 
 
 def _load_existing_series(paths: tuple[Path, ...]) -> dict[str, dict[str, dict[str, Any]]]:
@@ -113,13 +133,13 @@ def _load_existing_series(paths: tuple[Path, ...]) -> dict[str, dict[str, dict[s
                 continue
             for row in series:
                 d = str(row.get("date", ""))[:10]
-                if re.match(r"^20\d{2}-\d{2}-\d{2}$", d):
-                    merged.setdefault(t, {})[d] = {
-                        "date": d,
-                        "southbound_shares": _to_int(row.get("southbound_shares")),
-                        "c00019_shares": _to_int(row.get("c00019_shares")),
-                        "b01654_shares": _to_int(row.get("b01654_shares")),
-                    }
+                if not re.match(r"^20\d{2}-\d{2}-\d{2}$", d):
+                    continue
+                rec = _empty_shares_record(d)
+                rec["southbound_shares"] = _to_int(row.get("southbound_shares"))
+                for k in BROKER_KEYS:
+                    rec[f"{k}_shares"] = _to_int(row.get(f"{k}_shares"))
+                merged.setdefault(t, {})[d] = rec
     return merged
 
 
@@ -174,46 +194,49 @@ def build_summary(data_dir: Path, out_path: Path, tickers: tuple[str, ...]) -> d
         for idx, d in enumerate(dates):
             cur = by_date[d]
             is_baseline = idx == 0 or prev is None
+            row: dict[str, Any] = {
+                "date": d,
+                "is_baseline": is_baseline,
+                "southbound_shares": cur["southbound_shares"],
+            }
+            for k in BROKER_KEYS:
+                row[f"{k}_shares"] = cur[f"{k}_shares"]
+
             if is_baseline:
-                sb_flow = c19_flow = b01_flow = sb_pct = c19_pct = None
+                row["southbound_flow"] = None
+                row["southbound_pct"] = None
+                for k in BROKER_KEYS:
+                    row[f"{k}_flow"] = None
+                row["c00019_pct"] = None
             else:
                 sb_flow = cur["southbound_shares"] - prev["southbound_shares"]
-                c19_flow = cur["c00019_shares"] - prev["c00019_shares"]
-                b01_flow = cur["b01654_shares"] - prev["b01654_shares"]
-                sb_pct = round(sb_flow / prev["southbound_shares"] * 100, 4) if prev["southbound_shares"] else None
-                c19_pct = round(c19_flow / prev["c00019_shares"] * 100, 4) if prev["c00019_shares"] else None
+                row["southbound_flow"] = sb_flow
+                row["southbound_pct"] = round(sb_flow / prev["southbound_shares"] * 100, 4) if prev["southbound_shares"] else None
+                for k in BROKER_KEYS:
+                    row[f"{k}_flow"] = cur[f"{k}_shares"] - prev[f"{k}_shares"]
+                c19_flow = row["c00019_flow"]
+                row["c00019_pct"] = round(c19_flow / prev["c00019_shares"] * 100, 4) if prev["c00019_shares"] else None
 
-            series.append(
-                {
-                    "date": d,
-                    "is_baseline": is_baseline,
-                    "southbound_shares": cur["southbound_shares"],
-                    "c00019_shares": cur["c00019_shares"],
-                    "b01654_shares": cur["b01654_shares"],
-                    "southbound_flow": sb_flow,
-                    "c00019_flow": c19_flow,
-                    "b01654_flow": b01_flow,
-                    "southbound_pct": sb_pct,
-                    "c00019_pct": c19_pct,
-                }
-            )
+            series.append(row)
             prev = cur
 
-        tickers_out[t] = {
+        entry: dict[str, Any] = {
             "snapshot_days": len(series),
             "latest_date": series[-1]["date"] if series else None,
             "sb_5d": _rolling_sum(series, "southbound_flow", 5),
             "sb_20d": _rolling_sum(series, "southbound_flow", 20),
-            "c19_5d": _rolling_sum(series, "c00019_flow", 5),
-            "c19_20d": _rolling_sum(series, "c00019_flow", 20),
-            "b01_5d": _rolling_sum(series, "b01654_flow", 5),
-            "b01_20d": _rolling_sum(series, "b01654_flow", 20),
             "series": series,
         }
+        for k in BROKER_KEYS:
+            entry[f"{k}_5d"] = _rolling_sum(series, f"{k}_flow", 5)
+            entry[f"{k}_20d"] = _rolling_sum(series, f"{k}_flow", 20)
+
+        tickers_out[t] = entry
 
     payload = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "data_dir": str(data_dir),
+        "brokers": {k: v[0] for k, v in BROKER_KEYS.items()},
         "tickers": tickers_out,
     }
     text = json.dumps(payload, ensure_ascii=False, indent=2)
