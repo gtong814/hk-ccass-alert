@@ -1,21 +1,21 @@
-name: HKEX CCASS Alert
+name: CCASS Daily Alert & Summary
 
 on:
   schedule:
     - cron: "30 10 * * 1-5"
-  workflow_dispatch: {}
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  run-ccass-alert:
+  run-ccass:
     runs-on: ubuntu-latest
-    env:
-      STOCK_CODES: "06693,01177,00697"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -33,6 +33,15 @@ jobs:
       - name: Run CCASS alert scripts
         run: python ccass_alert.py
 
+      - name: Archive daily CCASS snapshots
+        run: |
+          SNAPSHOT_DATE=$(python -c "import json, pathlib; p=pathlib.Path('history_summary.json'); d=json.loads(p.read_text(encoding='utf-8')) if p.exists() else {}; dates=[r.get('date') for t in (d.get('tickers') or {}).values() for r in (t.get('series') or []) if r.get('date')]; print(max(dates) if dates else '')")
+          if [ -z "$SNAPSHOT_DATE" ]; then
+            SNAPSHOT_DATE=$(TZ=Asia/Hong_Kong date +%F)
+          fi
+          mkdir -p "history/${SNAPSHOT_DATE}"
+          cp -f data/*_daily.csv data/manifest.json "history/${SNAPSHOT_DATE}/" 2>/dev/null || true
+
       - name: Build 5D/20D history summary
         run: |
           ls -la data/
@@ -43,8 +52,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --cached --quiet || (
-            git commit -m "Update multi-stock CCASS data & summary" &&
-            git pull --rebase --autostash &&
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Update multi-stock CCASS data & summary"
+            git pull --rebase --autostash origin HEAD || true
             git push
-          )
+            git log -n 1 --stat
+          fi
