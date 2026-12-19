@@ -29,7 +29,27 @@
       flex-wrap: wrap;
       justify-content: space-between;
       gap: 10px;
+      margin-bottom: 12px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
       margin-bottom: 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .toolbar label { font-size: 13px; color: var(--muted); }
+    .toolbar input[type="date"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 13px;
     }
     .tabs, .actions { display: flex; flex-wrap: wrap; gap: 8px; }
     button, a.btn {
@@ -42,6 +62,7 @@
       text-decoration: none;
       font-size: 14px;
     }
+    .toolbar button { padding: 6px 10px; font-size: 13px; }
     button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
     .notice {
       background: rgba(245, 158, 11, 0.12);
@@ -95,6 +116,18 @@
       <a class="btn" id="rawJsonLink" href="./history_summary.json" target="_blank">原始 JSON</a>
       <a class="btn" id="csvLink" href="./data/06693_daily.csv" download>下載 CSV</a>
     </div>
+  </div>
+
+  <div class="toolbar">
+    <span class="hint">日期範圍：</span>
+    <button type="button" class="range-btn active" data-preset="all">全部</button>
+    <button type="button" class="range-btn" data-preset="dec1_18">12/01–12/18</button>
+    <button type="button" class="range-btn" data-preset="6d">近 6 日</button>
+    <label for="startDate">從</label>
+    <input type="date" id="startDate" />
+    <label for="endDate">至</label>
+    <input type="date" id="endDate" />
+    <button type="button" id="applyRangeBtn">套用</button>
   </div>
 
   <div class="notice" id="noticeBar">載入中…</div>
@@ -167,6 +200,9 @@
   <script>
     const TICKERS = ["06693", "01177", "00697"];
     let currentTicker = "06693";
+    let currentPreset = "all";
+    let customStart = "";
+    let customEnd = "";
     let useSymLog = true;
     let summaryData = null;
     const charts = {};
@@ -210,6 +246,35 @@
       return bucket[ticker] ?? bucket[`${ticker}.HK`] ?? bucket[String(Number(ticker))] ?? null;
     }
 
+    function filterSeries(series) {
+      if (!Array.isArray(series)) return [];
+      if (currentPreset === "dec1_18") {
+        return series.filter((r) => r.date >= "2026-12-01" && r.date <= "2026-12-18");
+      }
+      if (currentPreset === "6d") {
+        return series.slice(-6);
+      }
+      if (currentPreset === "custom") {
+        return series.filter((r) => {
+          if (customStart && r.date < customStart) return false;
+          if (customEnd && r.date > customEnd) return false;
+          return true;
+        });
+      }
+      return series;
+    }
+
+    function rollingSum(series, key, window) {
+      const vals = series.slice(-window).map((r) => r[key]).filter((v) => v !== null && v !== undefined);
+      return vals.length ? vals.reduce((a, b) => a + Number(b), 0) : 0;
+    }
+
+    function syncRangeButtons() {
+      document.querySelectorAll(".range-btn").forEach((btn) => {
+        btn.className = "range-btn" + (btn.dataset.preset === currentPreset ? " active" : "");
+      });
+    }
+
     function renderTabs() {
       const box = document.getElementById("tickerTabs");
       box.innerHTML = "";
@@ -234,27 +299,42 @@
         return;
       }
 
-      const days = info.snapshot_days ?? info.series.length;
-      const notice = document.getElementById("noticeBar");
-      if (days < 6) {
-        notice.textContent = `提示：${currentTicker}.HK 快照僅 ${days} 日（建議滿 6 日以上再看 5 日淨流與勝率；首日為基準日，無前日差值）。`;
-      } else {
-        notice.textContent = `${currentTicker}.HK 已載入 ${days} 日快照，最新日期：${info.latest_date ?? "—"}。`;
+      const totalDays = info.snapshot_days ?? info.series.length;
+      const rows = filterSeries(info.series);
+      if (rows.length === 0) {
+        clearDashboard(`${currentTicker}.HK 在所選日期範圍內沒有快照（總快照 ${totalDays} 日，最新：${info.latest_date ?? "—"}）。`);
+        return;
       }
 
-      setKpi("sb5d", info.sb_5d);
-      setKpi("sb20d", info.sb_20d);
-      setKpi("c19_5d", info.c19_5d);
-      setKpi("c19_20d", info.c19_20d);
-      setKpi("b01_5d", info.b01_5d);
-      setKpi("b01_20d", info.b01_20d);
-      document.getElementById("sbMeta").textContent = `快照 ${days} 日`;
-      document.getElementById("latestDateMeta").textContent = `截至 ${info.latest_date ?? "—"}`;
+      const isFiltered = rows.length !== info.series.length;
+      const sb5d = isFiltered ? rollingSum(rows, "southbound_flow", 5) : (info.sb_5d ?? 0);
+      const sb20d = isFiltered ? rollingSum(rows, "southbound_flow", 20) : (info.sb_20d ?? 0);
+      const c19_5d = isFiltered ? rollingSum(rows, "c00019_flow", 5) : (info.c19_5d ?? 0);
+      const c19_20d = isFiltered ? rollingSum(rows, "c00019_flow", 20) : (info.c19_20d ?? 0);
+      const b01_5d = isFiltered ? rollingSum(rows, "b01654_flow", 5) : (info.b01_5d ?? 0);
+      const b01_20d = isFiltered ? rollingSum(rows, "b01654_flow", 20) : (info.b01_20d ?? 0);
 
-      const labels = info.series.map((r) => r.date);
-      const sbShares = info.series.map((r) => r.southbound_shares);
-      const c19Shares = info.series.map((r) => r.c00019_shares);
-      const b01Shares = info.series.map((r) => r.b01654_shares);
+      const notice = document.getElementById("noticeBar");
+      const rangeLabel = isFiltered ? `篩選 ${rows.length}/${totalDays} 日` : `共 ${totalDays} 日`;
+      if (totalDays < 6) {
+        notice.textContent = `提示：${currentTicker}.HK 快照僅 ${totalDays} 日（${rangeLabel}；建議滿 6 日以上再看 5 日淨流與勝率；首日為基準日，無前日差值）。`;
+      } else {
+        notice.textContent = `${currentTicker}.HK 已載入 ${rangeLabel} 快照，最新日期：${rows[rows.length - 1].date}。`;
+      }
+
+      setKpi("sb5d", sb5d);
+      setKpi("sb20d", sb20d);
+      setKpi("c19_5d", c19_5d);
+      setKpi("c19_20d", c19_20d);
+      setKpi("b01_5d", b01_5d);
+      setKpi("b01_20d", b01_20d);
+      document.getElementById("sbMeta").textContent = rangeLabel;
+      document.getElementById("latestDateMeta").textContent = `截至 ${rows[rows.length - 1].date}`;
+
+      const labels = rows.map((r) => r.date);
+      const sbShares = rows.map((r) => r.southbound_shares);
+      const c19Shares = rows.map((r) => r.c00019_shares);
+      const b01Shares = rows.map((r) => r.b01654_shares);
 
       destroyChart("sbHold");
       charts.sbHold = new Chart(document.getElementById("sbHoldChart"), {
@@ -286,9 +366,9 @@
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
       });
 
-      const sbRaw = info.series.map((r) => r.southbound_flow ?? 0);
-      const c19Raw = info.series.map((r) => r.c00019_flow ?? 0);
-      const b01Raw = info.series.map((r) => r.b01654_flow ?? 0);
+      const sbRaw = rows.map((r) => r.southbound_flow ?? 0);
+      const c19Raw = rows.map((r) => r.c00019_flow ?? 0);
+      const b01Raw = rows.map((r) => r.b01654_flow ?? 0);
       const rawSets = [sbRaw, c19Raw, b01Raw];
 
       destroyChart("flow");
@@ -322,7 +402,7 @@
               callbacks: {
                 label: (ctx) => {
                   const rawArr = rawSets[ctx.datasetIndex] ?? [];
-                  const row = info.series[ctx.dataIndex];
+                  const row = rows[ctx.dataIndex];
                   const tag = row?.is_baseline ? "（基準日）" : "";
                   return `${ctx.dataset.label}: ${fmt(rawArr[ctx.dataIndex])}${tag}`;
                 }
@@ -357,6 +437,22 @@
       }
       clearDashboard(`載入失敗：${lastErr?.message ?? "無法讀取 history_summary.json"}`);
     }
+
+    document.querySelectorAll(".range-btn").forEach((btn) => {
+      btn.onclick = () => {
+        currentPreset = btn.dataset.preset;
+        syncRangeButtons();
+        renderDashboard();
+      };
+    });
+
+    document.getElementById("applyRangeBtn").onclick = () => {
+      customStart = document.getElementById("startDate").value;
+      customEnd = document.getElementById("endDate").value;
+      currentPreset = "custom";
+      syncRangeButtons();
+      renderDashboard();
+    };
 
     document.getElementById("refreshBtn").onclick = () => loadSummary();
     document.getElementById("scaleToggleBtn").onclick = (e) => {
