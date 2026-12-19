@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>hk-ccass-alert · 多股 CCASS 監控</title>
+  <title>hk-ccass-alert · 多股多席位 CCASS 監控</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -75,7 +75,7 @@
     }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -85,68 +85,32 @@
       border-radius: 10px;
       padding: 14px;
     }
-    .kpi-label { color: var(--muted); font-size: 13px; }
-    .kpi-val { font-size: 24px; font-weight: 700; margin: 6px 0; }
+    .kpi-label { color: var(--muted); font-size: 12px; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin: 6px 0; }
     .up { color: var(--up); }
     .down { color: var(--down); }
-    .table-wrap {
-      overflow-x: auto;
-      margin-bottom: 14px;
-    }
+    .table-wrap { overflow-x: auto; margin-bottom: 14px; }
     table.ccass-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 13px;
-      min-width: 820px;
+      min-width: 1060px;
     }
     table.ccass-table th,
     table.ccass-table td {
-      padding: 10px 12px;
+      padding: 9px 10px;
       border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: middle;
+      white-space: nowrap;
     }
     table.ccass-table th {
       color: var(--muted);
       font-weight: 600;
       background: rgba(255, 255, 255, 0.02);
     }
-    table.ccass-table tr.active-row {
-      background: rgba(56, 189, 248, 0.08);
-    }
-    table.ccass-table tr:hover {
-      background: rgba(255, 255, 255, 0.03);
-      cursor: pointer;
-    }
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      border: 1px solid var(--border);
-    }
-    .badge-b01 { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
-    .badge-c19 { color: #86efac; border-color: rgba(22, 163, 74, 0.45); background: rgba(22, 163, 74, 0.12); }
-    .badge-sb  { color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); }
-    .share-bar {
-      display: flex;
-      width: 100%;
-      min-width: 150px;
-      height: 8px;
-      border-radius: 999px;
-      overflow: hidden;
-      background: rgba(255, 255, 255, 0.08);
-      margin-bottom: 4px;
-    }
-    .seg-sb  { background: #38bdf8; height: 100%; }
-    .seg-c19 { background: #16a34a; height: 100%; }
-    .seg-b01 { background: #f59e0b; height: 100%; }
-    .share-text {
-      font-size: 11px;
-      color: var(--muted);
-      white-space: nowrap;
-    }
+    table.ccass-table tr.active-row { background: rgba(56, 189, 248, 0.08); }
+    table.ccass-table tr:hover { background: rgba(255, 255, 255, 0.03); cursor: pointer; }
     .grid-3 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -190,90 +154,67 @@
 
   <div class="notice" id="noticeBar">載入中…</div>
 
-  <div class="kpis">
-    <div class="card">
-      <div class="kpi-label">北水 5 日累計淨流 (A00003+A00004)</div>
-      <div class="kpi-val" id="sb5d">—</div>
-      <div class="hint" id="sbMeta">—</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">北水 20 日累計淨流</div>
-      <div class="kpi-val" id="sb20d">—</div>
-      <div class="hint" id="latestDateMeta">—</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">滙豐 5 日累計淨流 (C00019)</div>
-      <div class="kpi-val" id="c19_5d">—</div>
-      <div class="hint">C00019</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">滙豐 20 日累計淨流 (C00019)</div>
-      <div class="kpi-val" id="c19_20d">—</div>
-      <div class="hint">C00019</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">中金 5 日累計淨流 (B01654)</div>
-      <div class="kpi-val" id="b01_5d">—</div>
-      <div class="hint">B01654</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">中金 20 日累計淨流 (B01654)</div>
-      <div class="kpi-val" id="b01_20d">—</div>
-      <div class="hint">B01654</div>
-    </div>
-  </div>
+  <div class="kpis" id="kpiGrid"></div>
 
   <div class="card table-wrap">
     <div class="chart-head">
-      <span class="chart-title">三股 CCASS 持倉結構對比表（點擊列可切換上方股票）</span>
+      <span class="chart-title">多席位 CCASS 持倉對比表（點擊列可切換上方股票）</span>
       <span class="hint" id="tableDateMeta">依最新快照自動更新</span>
     </div>
     <table class="ccass-table">
       <thead>
         <tr>
-          <th>股份代號</th>
-          <th>北水 (A00003+A00004)</th>
-          <th>滙豐 (C00019)</th>
-          <th>中金 (B01654)</th>
-          <th>三席位佔比（藍北水 / 綠滙豐 / 黃中金）</th>
-          <th>籌碼主導結構</th>
-          <th>核心觀察重點</th>
-          <th>最新日期</th>
+          <th>股份</th>
+          <th>北水</th>
+          <th>滙豐 C00019</th>
+          <th>中金 B01654</th>
+          <th>大摩 B01274</th>
+          <th>高盛 B01451</th>
+          <th>美林 B01224</th>
+          <th>摩通 B01110</th>
+          <th>花旗 C00010</th>
+          <th>日期</th>
         </tr>
       </thead>
       <tbody id="compareTableBody">
-        <tr><td colspan="8" class="hint">載入中…</td></tr>
+        <tr><td colspan="10" class="hint">載入中…</td></tr>
       </tbody>
     </table>
   </div>
 
   <div class="grid-3">
     <div class="card">
-      <div class="chart-head">
-        <span class="chart-title">北水持股走勢 (A00003+A00004)</span>
-        <span class="hint">獨立刻度</span>
-      </div>
+      <div class="chart-head"><span class="chart-title">北水持股走勢 (A00003+A00004)</span><span class="hint">獨立刻度</span></div>
       <canvas id="sbHoldChart"></canvas>
     </div>
     <div class="card">
-      <div class="chart-head">
-        <span class="chart-title">滙豐持股走勢 (C00019)</span>
-        <span class="hint">獨立刻度</span>
-      </div>
+      <div class="chart-head"><span class="chart-title">滙豐持股走勢 (C00019)</span><span class="hint">獨立刻度</span></div>
       <canvas id="c19HoldChart"></canvas>
     </div>
     <div class="card">
-      <div class="chart-head">
-        <span class="chart-title">中金持股走勢 (B01654)</span>
-        <span class="hint">獨立刻度</span>
-      </div>
+      <div class="chart-head"><span class="chart-title">中金持股走勢 (B01654)</span><span class="hint">獨立刻度</span></div>
       <canvas id="b01HoldChart"></canvas>
+    </div>
+  </div>
+
+  <div class="grid-3">
+    <div class="card">
+      <div class="chart-head"><span class="chart-title">大摩持股走勢 (B01274)</span><span class="hint">獨立刻度</span></div>
+      <canvas id="msHoldChart"></canvas>
+    </div>
+    <div class="card">
+      <div class="chart-head"><span class="chart-title">高盛持股走勢 (B01451)</span><span class="hint">獨立刻度</span></div>
+      <canvas id="gsHoldChart"></canvas>
+    </div>
+    <div class="card">
+      <div class="chart-head"><span class="chart-title">美林 / 摩通 / 花旗持股走勢</span><span class="hint">獨立刻度</span></div>
+      <canvas id="otherHoldChart"></canvas>
     </div>
   </div>
 
   <div class="card">
     <div class="chart-head">
-      <span class="chart-title">每日淨流對比（綠升紅跌）</span>
+      <span class="chart-title">每日淨流對比（綠升紅跌 · 含北水、滙豐、中金、大摩、高盛）</span>
       <span class="hint" id="flowNote">首日為基準日，無前日差值</span>
     </div>
     <canvas id="flowChart"></canvas>
@@ -281,11 +222,16 @@
 
   <script>
     const TICKERS = ["06693", "01177", "00697"];
-    const TICKER_NOTES = {
-      "06693": "高度集中於 B01654，重點盯實中金有冇明顯減倉或搬倉",
-      "01177": "主要睇滙豐與北水有冇共振或背離（中金佔比極細可忽略）",
-      "00697": "北水定價權較高，優先睇 A00003+A00004 嘅持續淨流"
-    };
+    const BROKERS = [
+      { key: "c00019", label: "滙豐 C00019", color: "#16a34a" },
+      { key: "b01654", label: "中金 B01654", color: "#f59e0b" },
+      { key: "b01274", label: "大摩 B01274", color: "#a855f7" },
+      { key: "b01451", label: "高盛 B01451", color: "#ec4899" },
+      { key: "b01224", label: "美林 B01224", color: "#14b8a6" },
+      { key: "b01110", label: "摩通 B01110", color: "#6366f1" },
+      { key: "c00010", label: "花旗 C00010", color: "#eab308" }
+    ];
+
     let currentTicker = "06693";
     let currentPreset = "all";
     let customStart = "";
@@ -297,22 +243,9 @@
     const fmt = (n) => (n === null || n === undefined || Number.isNaN(Number(n)))
       ? "—"
       : Number(n).toLocaleString("en-US");
-    const pct = (part, total) => total > 0 ? `${(part / total * 100).toFixed(1)}%` : "0.0%";
     const symLog = (v) => (v === null || v === undefined)
       ? null
       : Math.sign(v) * Math.log10(1 + Math.abs(v));
-
-    function setKpi(id, val) {
-      const el = document.getElementById(id);
-      if (val === null || val === undefined || Number.isNaN(Number(val))) {
-        el.textContent = "—";
-        el.className = "kpi-val";
-        return;
-      }
-      const num = Number(val);
-      el.textContent = fmt(num);
-      el.className = "kpi-val " + (num > 0 ? "up" : num < 0 ? "down" : "");
-    }
 
     function destroyChart(key) {
       if (charts[key]) {
@@ -321,107 +254,17 @@
       }
     }
 
-    function clearDashboard(msg) {
-      document.getElementById("noticeBar").textContent = msg;
-      ["sb5d", "sb20d", "c19_5d", "c19_20d", "b01_5d", "b01_20d"].forEach((id) => setKpi(id, null));
-      document.getElementById("sbMeta").textContent = "—";
-      document.getElementById("latestDateMeta").textContent = "—";
-      ["sbHold", "c19Hold", "b01Hold", "flow"].forEach(destroyChart);
-    }
-
     function getTickerInfo(data, ticker) {
       const bucket = data?.tickers ?? data ?? {};
       return bucket[ticker] ?? bucket[`${ticker}.HK`] ?? bucket[String(Number(ticker))] ?? null;
     }
 
-    function getDominantTag(sb, c19, b01) {
-      const maxVal = Math.max(sb, c19, b01);
-      if (maxVal <= 0) return { label: "無資料", cls: "" };
-      if (b01 === maxVal) return { label: "中金主導型", cls: "badge-b01" };
-      if (c19 === maxVal) return { label: "外資（滙豐）主導型", cls: "badge-c19" };
-      return { label: "北水主導型", cls: "badge-sb" };
-    }
-
-    function renderCompareTable() {
-      const tbody = document.getElementById("compareTableBody");
-      tbody.innerHTML = "";
-      let latestOverall = "";
-
-      TICKERS.forEach((t) => {
-        const info = getTickerInfo(summaryData, t);
-        const tr = document.createElement("tr");
-        if (t === currentTicker) tr.className = "active-row";
-        tr.onclick = () => {
-          currentTicker = t;
-          document.getElementById("csvLink").href = `./data/${t}_daily.csv`;
-          renderTabs();
-          renderCompareTable();
-          renderDashboard();
-        };
-
-        if (!info || !Array.isArray(info.series) || info.series.length === 0) {
-          tr.innerHTML = `
-            <td><strong>${t}.HK</strong></td>
-            <td colspan="7" class="hint">找不到快照資料</td>
-          `;
-          tbody.appendChild(tr);
-          return;
-        }
-
-        const latest = info.series[info.series.length - 1];
-        const sb = Number(latest.southbound_shares ?? 0);
-        const c19 = Number(latest.c00019_shares ?? 0);
-        const b01 = Number(latest.b01654_shares ?? 0);
-        const total = sb + c19 + b01;
-        const sbW = total > 0 ? (sb / total * 100) : 0;
-        const c19W = total > 0 ? (c19 / total * 100) : 0;
-        const b01W = total > 0 ? (b01 / total * 100) : 0;
-
-        const d = latest.date ?? info.latest_date ?? "—";
-        if (d > latestOverall) latestOverall = d;
-
-        const dom = getDominantTag(sb, c19, b01);
-        const note = TICKER_NOTES[t] ?? "觀察北水、滙豐與中金淨流共振或背離";
-
-        tr.innerHTML = `
-          <td><strong>${t}.HK</strong></td>
-          <td>${fmt(sb)}</td>
-          <td>${fmt(c19)}</td>
-          <td>${fmt(b01)}</td>
-          <td>
-            <div class="share-bar" title="北水 ${pct(sb, total)} | 滙豐 ${pct(c19, total)} | 中金 ${pct(b01, total)}">
-              <div class="seg-sb" style="width:${sbW.toFixed(2)}%"></div>
-              <div class="seg-c19" style="width:${c19W.toFixed(2)}%"></div>
-              <div class="seg-b01" style="width:${b01W.toFixed(2)}%"></div>
-            </div>
-            <div class="share-text">北水 ${pct(sb, total)} · 滙豐 ${pct(c19, total)} · 中金 ${pct(b01, total)}</div>
-          </td>
-          <td><span class="badge ${dom.cls}">${dom.label}</span></td>
-          <td class="hint">${note}</td>
-          <td class="hint">${d}</td>
-        `;
-        tbody.appendChild(tr);
-      });
-
-      document.getElementById("tableDateMeta").textContent = latestOverall
-        ? `最新快照日期：${latestOverall}`
-        : "依最新快照自動更新";
-    }
-
     function filterSeries(series) {
       if (!Array.isArray(series)) return [];
-      if (currentPreset === "dec1_18") {
-        return series.filter((r) => r.date >= "2026-12-01" && r.date <= "2026-12-18");
-      }
-      if (currentPreset === "6d") {
-        return series.slice(-6);
-      }
+      if (currentPreset === "dec1_18") return series.filter((r) => r.date >= "2026-12-01" && r.date <= "2026-12-18");
+      if (currentPreset === "6d") return series.slice(-6);
       if (currentPreset === "custom") {
-        return series.filter((r) => {
-          if (customStart && r.date < customStart) return false;
-          if (customEnd && r.date > customEnd) return false;
-          return true;
-        });
+        return series.filter((r) => (!customStart || r.date >= customStart) && (!customEnd || r.date <= customEnd));
       }
       return series;
     }
@@ -455,107 +298,131 @@
       });
     }
 
+    function renderCompareTable() {
+      const tbody = document.getElementById("compareTableBody");
+      tbody.innerHTML = "";
+      let latestOverall = "";
+
+      TICKERS.forEach((t) => {
+        const info = getTickerInfo(summaryData, t);
+        const tr = document.createElement("tr");
+        if (t === currentTicker) tr.className = "active-row";
+        tr.onclick = () => {
+          currentTicker = t;
+          document.getElementById("csvLink").href = `./data/${t}_daily.csv`;
+          renderTabs();
+          renderCompareTable();
+          renderDashboard();
+        };
+
+        if (!info || !Array.isArray(info.series) || info.series.length === 0) {
+          tr.innerHTML = `<td><strong>${t}.HK</strong></td><td colspan="9" class="hint">找不到快照資料</td>`;
+          tbody.appendChild(tr);
+          return;
+        }
+
+        const latest = info.series[info.series.length - 1];
+        const d = latest.date ?? info.latest_date ?? "—";
+        if (d > latestOverall) latestOverall = d;
+
+        tr.innerHTML = `
+          <td><strong>${t}.HK</strong></td>
+          <td>${fmt(latest.southbound_shares)}</td>
+          ${BROKERS.map((b) => `<td>${fmt(latest[b.key + "_shares"])}</td>`).join("")}
+          <td class="hint">${d}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      document.getElementById("tableDateMeta").textContent = latestOverall ? `最新快照日期：${latestOverall}` : "依最新快照自動更新";
+    }
+
+    function renderLine(key, canvasId, label, data, color) {
+      destroyChart(key);
+      charts[key] = new Chart(document.getElementById(canvasId), {
+        type: "line",
+        data: { labels: data.labels, datasets: [{ label, data: data.vals, borderColor: color, tension: 0.15, pointRadius: 4 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+    }
+
     function renderDashboard() {
       const info = getTickerInfo(summaryData, currentTicker);
       if (!info || !Array.isArray(info.series) || info.series.length === 0) {
-        clearDashboard(`找不到 ${currentTicker}.HK 嘅 history_summary.json 資料。`);
+        document.getElementById("noticeBar").textContent = `找不到 ${currentTicker}.HK 嘅 history_summary.json 資料。`;
         return;
       }
 
       const totalDays = info.snapshot_days ?? info.series.length;
       const rows = filterSeries(info.series);
       if (rows.length === 0) {
-        clearDashboard(`${currentTicker}.HK 在所選日期範圍內沒有快照（總快照 ${totalDays} 日，最新：${info.latest_date ?? "—"}）。`);
+        document.getElementById("noticeBar").textContent = `${currentTicker}.HK 在所選日期範圍內沒有快照。`;
         return;
       }
 
       const isFiltered = rows.length !== info.series.length;
       const sb5d = isFiltered ? rollingSum(rows, "southbound_flow", 5) : (info.sb_5d ?? 0);
-      const sb20d = isFiltered ? rollingSum(rows, "southbound_flow", 20) : (info.sb_20d ?? 0);
-      const c19_5d = isFiltered ? rollingSum(rows, "c00019_flow", 5) : (info.c19_5d ?? 0);
-      const c19_20d = isFiltered ? rollingSum(rows, "c00019_flow", 20) : (info.c19_20d ?? 0);
-      const b01_5d = isFiltered ? rollingSum(rows, "b01654_flow", 5) : (info.b01_5d ?? 0);
-      const b01_20d = isFiltered ? rollingSum(rows, "b01654_flow", 20) : (info.b01_20d ?? 0);
+      const ms5d = isFiltered ? rollingSum(rows, "b01274_flow", 5) : (info.b01274_5d ?? 0);
+      const gs5d = isFiltered ? rollingSum(rows, "b01451_flow", 5) : (info.b01451_5d ?? 0);
+      const c19_5d = isFiltered ? rollingSum(rows, "c00019_flow", 5) : (info.c00019_5d ?? 0);
+      const b01_5d = isFiltered ? rollingSum(rows, "b01654_flow", 5) : (info.b01654_5d ?? 0);
 
-      const notice = document.getElementById("noticeBar");
-      const rangeLabel = isFiltered ? `篩選 ${rows.length}/${totalDays} 日` : `共 ${totalDays} 日`;
-      if (totalDays < 6) {
-        notice.textContent = `提示：${currentTicker}.HK 快照僅 ${totalDays} 日（${rangeLabel}；建議滿 6 日以上再看 5 日淨流與勝率；首日為基準日，無前日差值）。`;
-      } else {
-        notice.textContent = `${currentTicker}.HK 已載入 ${rangeLabel} 快照，最新日期：${rows[rows.length - 1].date}。`;
-      }
+      document.getElementById("noticeBar").textContent = totalDays < 6
+        ? `提示：${currentTicker}.HK 快照僅 ${totalDays} 日（建議滿 6 日以上再看 5 日淨流；首日為基準日，無前日差值）。`
+        : `${currentTicker}.HK 已載入 ${rows.length}/${totalDays} 日快照，最新日期：${rows[rows.length - 1].date}。`;
 
-      setKpi("sb5d", sb5d);
-      setKpi("sb20d", sb20d);
-      setKpi("c19_5d", c19_5d);
-      setKpi("c19_20d", c19_20d);
-      setKpi("b01_5d", b01_5d);
-      setKpi("b01_20d", b01_20d);
-      document.getElementById("sbMeta").textContent = rangeLabel;
-      document.getElementById("latestDateMeta").textContent = `截至 ${rows[rows.length - 1].date}`;
+      const kpiItems = [
+        ["北水 5D 淨流", sb5d, "A00003+A00004"],
+        ["滙豐 5D 淨流", c19_5d, "C00019"],
+        ["中金 5D 淨流", b01_5d, "B01654"],
+        ["大摩 5D 淨流", ms5d, "B01274"],
+        ["高盛 5D 淨流", gs5d, "B01451"],
+      ];
+      document.getElementById("kpiGrid").innerHTML = kpiItems.map(([label, val, sub]) => {
+        const cls = val > 0 ? "up" : val < 0 ? "down" : "";
+        return `<div class="card"><div class="kpi-label">${label}</div><div class="kpi-val ${cls}">${fmt(val)}</div><div class="hint">${sub}</div></div>`;
+      }).join("");
 
       const labels = rows.map((r) => r.date);
-      const sbShares = rows.map((r) => r.southbound_shares);
-      const c19Shares = rows.map((r) => r.c00019_shares);
-      const b01Shares = rows.map((r) => r.b01654_shares);
+      renderLine("sbHold", "sbHoldChart", "北水持股", { labels, vals: rows.map((r) => r.southbound_shares) }, "#38bdf8");
+      renderLine("c19Hold", "c19HoldChart", "C00019 持股", { labels, vals: rows.map((r) => r.c00019_shares) }, "#16a34a");
+      renderLine("b01Hold", "b01HoldChart", "B01654 持股", { labels, vals: rows.map((r) => r.b01654_shares) }, "#f59e0b");
+      renderLine("msHold", "msHoldChart", "B01274 持股", { labels, vals: rows.map((r) => r.b01274_shares) }, "#a855f7");
+      renderLine("gsHold", "gsHoldChart", "B01451 持股", { labels, vals: rows.map((r) => r.b01451_shares) }, "#ec4899");
 
-      destroyChart("sbHold");
-      charts.sbHold = new Chart(document.getElementById("sbHoldChart"), {
+      destroyChart("otherHold");
+      charts.otherHold = new Chart(document.getElementById("otherHoldChart"), {
         type: "line",
         data: {
           labels,
-          datasets: [{ label: "北水持股", data: sbShares, borderColor: "#38bdf8", tension: 0.15, pointRadius: 4 }]
+          datasets: [
+            { label: "美林 B01224", data: rows.map((r) => r.b01224_shares), borderColor: "#14b8a6", tension: 0.15, pointRadius: 3 },
+            { label: "摩通 B01110", data: rows.map((r) => r.b01110_shares), borderColor: "#6366f1", tension: 0.15, pointRadius: 3 },
+            { label: "花旗 C00010", data: rows.map((r) => r.c00010_shares), borderColor: "#eab308", tension: 0.15, pointRadius: 3 }
+          ]
         },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        options: { responsive: true, maintainAspectRatio: false }
       });
 
-      destroyChart("c19Hold");
-      charts.c19Hold = new Chart(document.getElementById("c19HoldChart"), {
-        type: "line",
-        data: {
-          labels,
-          datasets: [{ label: "C00019 持股", data: c19Shares, borderColor: "#16a34a", tension: 0.15, pointRadius: 4 }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-      });
-
-      destroyChart("b01Hold");
-      charts.b01Hold = new Chart(document.getElementById("b01HoldChart"), {
-        type: "line",
-        data: {
-          labels,
-          datasets: [{ label: "B01654 持股", data: b01Shares, borderColor: "#f59e0b", tension: 0.15, pointRadius: 4 }]
-        },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-      });
-
-      const sbRaw = rows.map((r) => r.southbound_flow ?? 0);
-      const c19Raw = rows.map((r) => r.c00019_flow ?? 0);
-      const b01Raw = rows.map((r) => r.b01654_flow ?? 0);
-      const rawSets = [sbRaw, c19Raw, b01Raw];
+      const flowTargets = [
+        { label: "北水", key: "southbound_flow" },
+        { label: "滙豐", key: "c00019_flow" },
+        { label: "中金", key: "b01654_flow" },
+        { label: "大摩", key: "b01274_flow" },
+        { label: "高盛", key: "b01451_flow" }
+      ];
+      const rawSets = flowTargets.map((ft) => rows.map((r) => r[ft.key] ?? 0));
 
       destroyChart("flow");
       charts.flow = new Chart(document.getElementById("flowChart"), {
         type: "bar",
         data: {
           labels,
-          datasets: [
-            {
-              label: "北水每日淨流",
-              data: useSymLog ? sbRaw.map(symLog) : sbRaw,
-              backgroundColor: sbRaw.map((v) => (v >= 0 ? "#16a34a" : "#dc2626"))
-            },
-            {
-              label: "C00019 每日淨流",
-              data: useSymLog ? c19Raw.map(symLog) : c19Raw,
-              backgroundColor: c19Raw.map((v) => (v >= 0 ? "#4ade80" : "#f87171"))
-            },
-            {
-              label: "B01654 每日淨流",
-              data: useSymLog ? b01Raw.map(symLog) : b01Raw,
-              backgroundColor: b01Raw.map((v) => (v >= 0 ? "#86efac" : "#fca5a5"))
-            }
-          ]
+          datasets: flowTargets.map((ft, idx) => ({
+            label: `${ft.label}每日淨流`,
+            data: useSymLog ? rawSets[idx].map(symLog) : rawSets[idx],
+            backgroundColor: rawSets[idx].map((v) => (v >= 0 ? "#16a34a" : "#dc2626"))
+          }))
         },
         options: {
           responsive: true,
@@ -572,21 +439,13 @@
               }
             }
           },
-          scales: {
-            y: {
-              ticks: {
-                callback: (v) => useSymLog ? `log(${Number(v).toFixed(1)})` : fmt(v)
-              }
-            }
-          }
+          scales: { y: { ticks: { callback: (v) => useSymLog ? `log(${Number(v).toFixed(1)})` : fmt(v) } } }
         }
       });
     }
 
     async function loadSummary() {
-      const candidates = ["./history_summary.json", "./data/history_summary.json"];
-      let lastErr = null;
-      for (const path of candidates) {
+      for (const path of ["./history_summary.json", "./data/history_summary.json"]) {
         try {
           const res = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -595,21 +454,14 @@
           renderCompareTable();
           renderDashboard();
           return;
-        } catch (err) {
-          lastErr = err;
-        }
+        } catch (_) {}
       }
-      clearDashboard(`載入失敗：${lastErr?.message ?? "無法讀取 history_summary.json"}`);
+      document.getElementById("noticeBar").textContent = "載入失敗：無法讀取 history_summary.json";
     }
 
     document.querySelectorAll(".range-btn").forEach((btn) => {
-      btn.onclick = () => {
-        currentPreset = btn.dataset.preset;
-        syncRangeButtons();
-        renderDashboard();
-      };
+      btn.onclick = () => { currentPreset = btn.dataset.preset; syncRangeButtons(); renderDashboard(); };
     });
-
     document.getElementById("applyRangeBtn").onclick = () => {
       customStart = document.getElementById("startDate").value;
       customEnd = document.getElementById("endDate").value;
@@ -617,7 +469,6 @@
       syncRangeButtons();
       renderDashboard();
     };
-
     document.getElementById("refreshBtn").onclick = () => loadSummary();
     document.getElementById("scaleToggleBtn").onclick = (e) => {
       useSymLog = !useSymLog;
