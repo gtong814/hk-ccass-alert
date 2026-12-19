@@ -54,7 +54,7 @@
     }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
@@ -65,7 +65,7 @@
       padding: 14px;
     }
     .kpi-label { color: var(--muted); font-size: 13px; }
-    .kpi-val { font-size: 26px; font-weight: 700; margin: 6px 0; }
+    .kpi-val { font-size: 24px; font-weight: 700; margin: 6px 0; }
     .up { color: var(--up); }
     .down { color: var(--down); }
     .grid-2 {
@@ -92,8 +92,8 @@
     <div class="actions">
       <button id="scaleToggleBtn" type="button">流量比例：對稱縮放</button>
       <button id="refreshBtn" type="button">重新整理</button>
-      <a class="btn" href="./history_summary.json" target="_blank">原始 JSON</a>
-      <a class="btn" href="./data/ccass_history.csv" download>下載 CSV</a>
+      <a class="btn" id="rawJsonLink" href="./history_summary.json" target="_blank">原始 JSON</a>
+      <a class="btn" id="csvLink" href="./data/06693_daily.csv" download>下載 CSV</a>
     </div>
   </div>
 
@@ -102,23 +102,33 @@
   <div class="kpis">
     <div class="card">
       <div class="kpi-label">北水 5 日累計淨流 (A00003+A00004)</div>
-      <div class="kpi-val" id="sb5d">-</div>
-      <div class="hint" id="sbMeta">-</div>
+      <div class="kpi-val" id="sb5d">—</div>
+      <div class="hint" id="sbMeta">—</div>
     </div>
     <div class="card">
       <div class="kpi-label">北水 20 日累計淨流</div>
-      <div class="kpi-val" id="sb20d">-</div>
-      <div class="hint" id="latestDateMeta">-</div>
+      <div class="kpi-val" id="sb20d">—</div>
+      <div class="hint" id="latestDateMeta">—</div>
     </div>
     <div class="card">
       <div class="kpi-label">滙豐 5 日累計淨流 (C00019)</div>
-      <div class="kpi-val" id="c19_5d">-</div>
+      <div class="kpi-val" id="c19_5d">—</div>
       <div class="hint">C00019</div>
     </div>
     <div class="card">
       <div class="kpi-label">滙豐 20 日累計淨流 (C00019)</div>
-      <div class="kpi-val" id="c19_20d">-</div>
+      <div class="kpi-val" id="c19_20d">—</div>
       <div class="hint">C00019</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">中金 5 日累計淨流 (B01654)</div>
+      <div class="kpi-val" id="b01_5d">—</div>
+      <div class="hint">B01654</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">中金 20 日累計淨流 (B01654)</div>
+      <div class="kpi-val" id="b01_20d">—</div>
+      <div class="hint">B01654</div>
     </div>
   </div>
 
@@ -154,13 +164,43 @@
     let summaryData = null;
     const charts = {};
 
-    const fmt = (n) => (n === null || n === undefined || Number.isNaN(n)) ? "—" : Number(n).toLocaleString("en-US");
-    const symLog = (v) => (v === null || v === undefined) ? null : Math.sign(v) * Math.log10(1 + Math.abs(v));
+    const fmt = (n) => (n === null || n === undefined || Number.isNaN(Number(n)))
+      ? "—"
+      : Number(n).toLocaleString("en-US");
+    const symLog = (v) => (v === null || v === undefined)
+      ? null
+      : Math.sign(v) * Math.log10(1 + Math.abs(v));
 
     function setKpi(id, val) {
       const el = document.getElementById(id);
-      el.textContent = fmt(val);
-      el.className = "kpi-val " + (val > 0 ? "up" : val < 0 ? "down" : "");
+      if (val === null || val === undefined || Number.isNaN(Number(val))) {
+        el.textContent = "—";
+        el.className = "kpi-val";
+        return;
+      }
+      const num = Number(val);
+      el.textContent = fmt(num);
+      el.className = "kpi-val " + (num > 0 ? "up" : num < 0 ? "down" : "");
+    }
+
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        charts[key] = null;
+      }
+    }
+
+    function clearDashboard(msg) {
+      document.getElementById("noticeBar").textContent = msg;
+      ["sb5d", "sb20d", "c19_5d", "c19_20d", "b01_5d", "b01_20d"].forEach((id) => setKpi(id, null));
+      document.getElementById("sbMeta").textContent = "—";
+      document.getElementById("latestDateMeta").textContent = "—";
+      ["sbHold", "c19Hold", "flow"].forEach(destroyChart);
+    }
+
+    function getTickerInfo(data, ticker) {
+      const bucket = data?.tickers ?? data ?? {};
+      return bucket[ticker] ?? bucket[`${ticker}.HK`] ?? bucket[String(Number(ticker))] ?? null;
     }
 
     function renderTabs() {
@@ -172,6 +212,7 @@
         btn.className = t === currentTicker ? "active" : "";
         btn.onclick = () => {
           currentTicker = t;
+          document.getElementById("csvLink").href = `./data/${t}_daily.csv`;
           renderTabs();
           renderDashboard();
         };
@@ -179,32 +220,27 @@
       });
     }
 
-    function destroyChart(key) {
-      if (charts[key]) {
-        charts[key].destroy();
-        charts[key] = null;
-      }
-    }
-
     function renderDashboard() {
-      const info = summaryData?.tickers?.[currentTicker];
+      const info = getTickerInfo(summaryData, currentTicker);
       if (!info || !Array.isArray(info.series) || info.series.length === 0) {
-        document.getElementById("noticeBar").textContent = `找不到 ${currentTicker}.HK 嘅 history_summary.json 資料。`;
+        clearDashboard(`找不到 ${currentTicker}.HK 嘅 history_summary.json 資料。`);
         return;
       }
 
       const days = info.snapshot_days ?? info.series.length;
       const notice = document.getElementById("noticeBar");
       if (days < 6) {
-        notice.textContent = `提示：快照僅 ${days} 日（建議滿 6 日以上再看 5 日淨流與勝率；首日為基準日，無前日差值）。`;
+        notice.textContent = `提示：${currentTicker}.HK 快照僅 ${days} 日（建議滿 6 日以上再看 5 日淨流與勝率；首日為基準日，無前日差值）。`;
       } else {
-        notice.textContent = `已載入 ${days} 日快照，最新日期：${info.latest_date ?? "—"}。`;
+        notice.textContent = `${currentTicker}.HK 已載入 ${days} 日快照，最新日期：${info.latest_date ?? "—"}。`;
       }
 
       setKpi("sb5d", info.sb_5d);
       setKpi("sb20d", info.sb_20d);
       setKpi("c19_5d", info.c19_5d);
       setKpi("c19_20d", info.c19_20d);
+      setKpi("b01_5d", info.b01_5d);
+      setKpi("b01_20d", info.b01_20d);
       document.getElementById("sbMeta").textContent = `快照 ${days} 日`;
       document.getElementById("latestDateMeta").textContent = `截至 ${info.latest_date ?? "—"}`;
 
@@ -282,16 +318,24 @@
     }
 
     async function loadSummary() {
-      const res = await fetch(`./history_summary.json?t=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      summaryData = await res.json();
-      renderDashboard();
+      const candidates = ["./history_summary.json", "./data/history_summary.json"];
+      let lastErr = null;
+      for (const path of candidates) {
+        try {
+          const res = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          summaryData = await res.json();
+          document.getElementById("rawJsonLink").href = path;
+          renderDashboard();
+          return;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      clearDashboard(`載入失敗：${lastErr?.message ?? "無法讀取 history_summary.json"}`);
     }
 
-    document.getElementById("refreshBtn").onclick = () => loadSummary().catch((e) => {
-      document.getElementById("noticeBar").textContent = `重新整理失敗：${e.message}`;
-    });
-
+    document.getElementById("refreshBtn").onclick = () => loadSummary();
     document.getElementById("scaleToggleBtn").onclick = (e) => {
       useSymLog = !useSymLog;
       e.target.textContent = `流量比例：${useSymLog ? "對稱縮放" : "原始股數"}`;
@@ -299,9 +343,7 @@
     };
 
     renderTabs();
-    loadSummary().catch((e) => {
-      document.getElementById("noticeBar").textContent = `載入失敗：${e.message}`;
-    });
+    loadSummary();
   </script>
 </body>
 </html>
