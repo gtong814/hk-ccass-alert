@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import re
 from pathlib import Path
@@ -10,270 +11,185 @@ import pandas as pd
 
 DEFAULT_DATA_DIR = Path("data")
 DEFAULT_OUT_PATH = Path("history_summary.json")
-DEFAULT_TICKERS = ("06693", "01177", "00697", "00700")
-
-DATE_COLS = ("date", "snapshot_date", "as_of", "trade_date", "dt")
-BROKER_COLS = ("participant_id", "broker_id", "ccass_id", "id", "code", "seat")
-NAME_COLS = ("participant_name", "name", "broker_name")
-SHARE_COLS = ("shareholding", "shares", "holdings", "qty", "quantity", "balance")
+DEFAULT_TICKERS = ("06693", "01177", "00697")
 SB_IDS = {"A00003", "A00004"}
 
 
-def _norm_ticker(val: Any) -> str:
-    digits = "".join(ch for ch in str(val) if ch.isdigit())
-    return digits.zfill(5) if digits else str(val).strip().upper()
+def _norm_ticker(v: Any) -> str:
+    d = "".join(ch for ch in str(v) if ch.isdigit())
+    return d.zfill(5) if d else str(v).strip().upper()
 
 
-def _find_col(df: pd.DataFrame, candidates: tuple[str, ...]) -> str | None:
-    lower_map = {c.strip().lower(): c for c in df.columns}
-    for cand in candidates:
-        if cand in lower_map:
-            return lower_map[cand]
-    return None
-
-
-def _parse_int(val: Any) -> int:
-    if val is None or (isinstance(val, float) and pd.isna(val)):
+def _to_int(v: Any) -> int:
+    if v is None or (isinstance(v, float) and pd.isna(v)):
         return 0
-    s = re.sub(r"[^0-9.-]", "", str(val))
+    s = re.sub(r"[^0-9.-]", "", str(v))
     if not s or s in {"-", "."}:
         return 0
     return int(round(float(s)))
 
 
-def _infer_date_from_path(path: Path, manifest: dict[str, Any] | None) -> str | None:
-    if isinstance(manifest, dict):
-        for key in ("date", "snapshot_date", "as_of", "latest_date"):
-            if manifest.get(key):
-                return str(manifest[key])[:10]
-    m = re.search(r"(20\d{2}-?\d{2}-?\d{2})", path.name)
-    if not m:
+def _read_csv(path: Path) -> pd.DataFrame | None:
+    if not path.exists() or path.stat().st_size == 0:
         return None
-    raw = m.group(1).replace("-", "")
-    return f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
-
-
-def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str | None) -> dict[str, Any] | None:
-    if not csv_path.exists() or csv_path.stat().st_size == 0:
-        return None
-
-    df = pd.read_csv(csv_path)
-    if df.empty:
-        return None
-
-    date_col = _find_col(df, DATE_COLS)
-    broker_col = _find_col(df, BROKER_COLS)
-    share_col = _find_col(df, SHARE_COLS)
-    name_col = _find_col(df, NAME_COLS)
-
-    # Case A: Wide/history-style CSV already containing southbound_shares / c00019_shares
-    sb_col = _find_col(df, ("southbound_shares", "sb_shares"))
-    c19_col = _find_col(df, ("c00019_shares", "hsbc_shares"))
-    b01_col = _find_col(df, ("b01654_shares",))
-    if sb_col and c19_col:
-        row = df.iloc[-1]
-        dt = str(row[date_col])[:10] if date_col else (fallback_date or "unknown")
-        return {
-            "date": dt,
-            "southbound_shares": _parse_int(row[sb_col]),
-            "c00019_shares": _parse_int(row[c19_col]),
-            "b01654_shares": _parse_int(row[b01_col]) if b01_col else 0,
-            "source_file": csv_path.name,
-        }
-
-    # Case B: Per-participant CCASS daily/prev CSV
-    if not broker_col or not share_col:
-        return None
-
-    dt = fallback_date
-    if date_col:
-        vals = df[date_col].dropna().astype(str)
-        if not vals.empty:
-            dt = vals.iloc[-1][:10]
-    if not dt:
-        dt = pd.Timestamp.utcnow().strftime("%Y-%m-%d")
-
-    sb_total = 0
-    c19_total = 0
-    b01_total = 0
-
-    for _, r in df.iterrows():
-        pid = str(r[broker_col]).strip().upper()
-        pname = str(r[name_col]).upper() if name_col and pd.notna(r[name_col]) else ""
-        shares = _parse_int(r[share_col])
-
-        if pid in SB_IDS or "CHINA CONNECT" in pname or "STOCK CONNECT" in pname:
-            sb_total += shares
-        if pid == "C00019" or "HSBC" in pname:
-            c19_total += shares
-        if pid == "B01654":
-            b01_total += shares
-
-    return {
-        "date": dt,
-        "southbound_shares": sb_total,
-        "c00019_shares": c19_total,
-        "b01654_shares": b01_total,
-        "source_file": csv_path.name,
-    }
-
-
-def _load_existing_series(data_dir: Path, out_path: Path) -> dict[str, list[dict[str, Any]]]:
-    out: dict[str, list[dict[str, Any]]] = {}
-    for candidate in (data_dir / "history_summary.json", out_path):
-        if not candidate.exists():
-            continue
+    for enc in ("utf-8-sig", "utf-8", "cp950", "big5", "latin1"):
         try:
-            payload = json.loads(candidate.read_text(encoding="utf-8"))
+            df = pd.read_csv(path, encoding=enc)
+            if not df.empty:
+                return df
         except Exception:
             continue
-        tickers = payload.get("tickers") if isinstance(payload, dict) else None
+    return None
+
+
+def _find_col(df: pd.DataFrame, keys: tuple[str, ...]) -> str | None:
+    for k in keys:
+        for c in df.columns:
+            if k in re.sub(r"\s+", "", str(c)).lower():
+                return c
+    return None
+
+
+def _parse_file(path: Path, fallback_date: str) -> dict[str, Any] | None:
+    df = _read_csv(path)
+    if df is None:
+        return None
+    id_col = _find_col(df, ("編號", "participant_id", "broker_id", "id", "code"))
+    name_col = _find_col(df, ("名稱", "name"))
+    share_col = _find_col(df, ("持股", "shareholding", "shares", "holdings"))
+    date_col = _find_col(df, ("最後持股", "日期", "date"))
+    if not id_col or not share_col:
+        return None
+
+    snap_date = fallback_date
+    if date_col:
+        vals = df[date_col].dropna().astype(str).str.strip()
+        vals = vals[vals != ""]
+        if not vals.empty:
+            m = re.search(r"20\d{2}-\d{2}-\d{2}", vals.mode().iloc[0])
+            if m:
+                snap_date = m.group(0)
+
+    sb = c19 = b01 = 0
+    for _, r in df.iterrows():
+        pid = str(r[id_col]).strip().upper()
+        pname = str(r[name_col]).upper() if name_col and pd.notna(r[name_col]) else ""
+        sh = _to_int(r[share_col])
+        if pid in SB_IDS or "CHINA CONNECT" in pname or "中國證券登記結算" in pname:
+            sb += sh
+        if pid == "C00019" or "HSBC" in pname or "滙豐" in pname or "匯豐" in pname:
+            c19 += sh
+        if pid == "B01654" or "中國國際金融" in pname:
+            b01 += sh
+
+    return {"date": snap_date, "southbound_shares": sb, "c00019_shares": c19, "b01654_shares": b01}
+
+
+def _load_old(paths: tuple[Path, ...]) -> dict[str, dict[str, dict[str, Any]]]:
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for p in paths:
+        if not p.exists():
+            continue
+        try:
+            obj = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        tickers = obj.get("tickers") if isinstance(obj, dict) else None
         if not isinstance(tickers, dict):
             continue
         for raw_t, info in tickers.items():
             t = _norm_ticker(raw_t)
-            series = info.get("series") if isinstance(info, dict) else None
-            if isinstance(series, list):
-                out.setdefault(t, []).extend(series)
+            for row in (info.get("series") or []):
+                d = str(row.get("date", ""))[:10]
+                if re.match(r"^20\d{2}-\d{2}-\d{2}$", d):
+                    out.setdefault(t, {})[d] = {
+                        "date": d,
+                        "southbound_shares": _to_int(row.get("southbound_shares")),
+                        "c00019_shares": _to_int(row.get("c00019_shares")),
+                        "b01654_shares": _to_int(row.get("b01654_shares")),
+                    }
     return out
 
 
-def _rolling_sum(series: list[dict[str, Any]], key: str, window: int) -> int:
-    vals = [row[key] for row in series[-window:] if row.get(key) is not None]
+def _roll(series: list[dict[str, Any]], key: str, n: int) -> int:
+    vals = [r[key] for r in series[-n:] if r.get(key) is not None]
     return int(sum(vals)) if vals else 0
 
 
-def build_summary(
-    data_dir: Path = DEFAULT_DATA_DIR,
-    out_path: Path = DEFAULT_OUT_PATH,
-    tickers: tuple[str, ...] = DEFAULT_TICKERS,
-) -> dict[str, Any]:
+def build_summary(data_dir: Path, out_path: Path, tickers: tuple[str, ...]) -> dict[str, Any]:
     data_dir.mkdir(parents=True, exist_ok=True)
+    old = _load_old((out_path, data_dir / "history_summary.json"))
+    tickers_out: dict[str, dict[str, Any]] = {}
 
-    manifest: dict[str, Any] | None = None
-    manifest_path = data_dir / "manifest.json"
-    if manifest_path.exists():
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception:
-            manifest = None
-
-    merged_by_ticker = _load_existing_series(data_dir, out_path)
-    tracked = {_norm_ticker(t) for t in tickers} | set(merged_by_ticker.keys())
-
-    for p in data_dir.glob("*_daily.csv"):
-        t = _norm_ticker(p.stem.replace("_daily", ""))
-        tracked.add(t)
-
-    tickers_payload: dict[str, dict[str, Any]] = {}
-
-    for ticker in sorted(tracked):
-        by_date: dict[str, dict[str, Any]] = {}
-
-        for old in merged_by_ticker.get(ticker, []):
-            dt = str(old.get("date", ""))[:10]
-            if dt:
-                by_date[dt] = {
-                    "date": dt,
-                    "southbound_shares": _parse_int(old.get("southbound_shares")),
-                    "c00019_shares": _parse_int(old.get("c00019_shares")),
-                    "b01654_shares": _parse_int(old.get("b01654_shares")),
-                }
+    for raw_t in tickers:
+        t = _norm_ticker(raw_t)
+        by_date = dict(old.get(t, {}))
 
         for suffix in ("_prev.csv", "_daily.csv"):
-            csv_file = data_dir / f"{ticker}{suffix}"
-            snap = _extract_snapshot_from_csv(csv_file, ticker, _infer_date_from_path(csv_file, manifest))
-            if snap and snap["date"] != "unknown":
-                by_date[snap["date"]] = {
-                    "date": snap["date"],
-                    "southbound_shares": snap["southbound_shares"],
-                    "c00019_shares": snap["c00019_shares"],
-                    "b01654_shares": snap["b01654_shares"],
-                }
+            f = data_dir / f"{t}{suffix}"
+            if not f.exists():
+                continue
+            fallback = dt.datetime.fromtimestamp(f.stat().st_mtime, tz=dt.timezone.utc).strftime("%Y-%m-%d")
+            snap = _parse_file(f, fallback)
+            if snap:
+                by_date[snap["date"]] = snap
 
-        ordered_dates = sorted(by_date.keys())
+        dates = sorted(by_date.keys())
         series: list[dict[str, Any]] = []
-        prev_sb: int | None = None
-        prev_c19: int | None = None
-        prev_b01: int | None = None
-
-        for idx, dt in enumerate(ordered_dates):
-            cur = by_date[dt]
-            sb = cur["southbound_shares"]
-            c19 = cur["c00019_shares"]
-            b01 = cur["b01654_shares"]
-            is_baseline = idx == 0
-
-            if is_baseline or prev_sb is None or prev_c19 is None or prev_b01 is None:
-                sb_flow = None
-                c19_flow = None
-                b01_flow = None
-                sb_pct = None
-                c19_pct = None
-            else:
-                sb_flow = sb - prev_sb
-                c19_flow = c19 - prev_c19
-                b01_flow = b01 - prev_b01
-                sb_pct = round((sb_flow / prev_sb) * 100, 4) if prev_sb else None
-                c19_pct = round((c19_flow / prev_c19) * 100, 4) if prev_c19 else None
-
+        prev = None
+        for i, d in enumerate(dates):
+            cur = by_date[d]
+            base = i == 0 or prev is None
+            sb_flow = None if base else cur["southbound_shares"] - prev["southbound_shares"]
+            c19_flow = None if base else cur["c00019_shares"] - prev["c00019_shares"]
+            b01_flow = None if base else cur["b01654_shares"] - prev["b01654_shares"]
+            sb_pct = None if base or not prev["southbound_shares"] else round(sb_flow / prev["southbound_shares"] * 100, 4)
+            c19_pct = None if base or not prev["c00019_shares"] else round(c19_flow / prev["c00019_shares"] * 100, 4)
             series.append({
-                "date": dt,
-                "is_baseline": is_baseline,
-                "southbound_shares": sb,
-                "c00019_shares": c19,
-                "b01654_shares": b01,
+                "date": d,
+                "is_baseline": base,
+                "southbound_shares": cur["southbound_shares"],
+                "c00019_shares": cur["c00019_shares"],
+                "b01654_shares": cur["b01654_shares"],
                 "southbound_flow": sb_flow,
                 "c00019_flow": c19_flow,
                 "b01654_flow": b01_flow,
                 "southbound_pct": sb_pct,
                 "c00019_pct": c19_pct,
             })
-            prev_sb, prev_c19, prev_b01 = sb, c19, b01
+            prev = cur
 
-        tickers_payload[ticker] = {
+        tickers_out[t] = {
             "snapshot_days": len(series),
             "latest_date": series[-1]["date"] if series else None,
-            "sb_5d": _rolling_sum(series, "southbound_flow", 5),
-            "sb_20d": _rolling_sum(series, "southbound_flow", 20),
-            "c19_5d": _rolling_sum(series, "c00019_flow", 5),
-            "c19_20d": _rolling_sum(series, "c00019_flow", 20),
-            "b01_5d": _rolling_sum(series, "b01654_flow", 5),
-            "b01_20d": _rolling_sum(series, "b01654_flow", 20),
+            "sb_5d": _roll(series, "southbound_flow", 5),
+            "sb_20d": _roll(series, "southbound_flow", 20),
+            "c19_5d": _roll(series, "c00019_flow", 5),
+            "c19_20d": _roll(series, "c00019_flow", 20),
+            "b01_5d": _roll(series, "b01654_flow", 5),
+            "b01_20d": _roll(series, "b01654_flow", 20),
             "series": series,
         }
 
-    payload: dict[str, Any] = {
-        "generated_at": pd.Timestamp.utcnow().isoformat(),
+    payload = {
+        "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "data_dir": str(data_dir),
-        "tickers": tickers_payload,
+        "tickers": tickers_out,
     }
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    (data_dir / "history_summary.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    out_path.write_text(text, encoding="utf-8")
+    (data_dir / "history_summary.json").write_text(text, encoding="utf-8")
     return payload
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Build history_summary.json from per-ticker CCASS CSVs.")
-    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR, help="Directory with *_daily.csv / *_prev.csv")
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH, help="Output JSON path")
-    parser.add_argument("--tickers", nargs="*", default=list(DEFAULT_TICKERS), help="Tickers to track")
-    return parser.parse_args()
-
-
 def main() -> None:
-    args = parse_args()
-    payload = build_summary(
-        data_dir=args.data_dir,
-        out_path=args.out,
-        tickers=tuple(args.tickers),
-    )
-    counts = {k: v["snapshot_days"] for k, v in payload["tickers"].items()}
-    print(f"Wrote {args.out} and {args.data_dir / 'history_summary.json'} | snapshot_days={counts}")
+    p = argparse.ArgumentParser()
+    p.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
+    p.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH)
+    p.add_argument("--tickers", nargs="*", default=list(DEFAULT_TICKERS))
+    args = p.parse_args()
+    payload = build_summary(args.data_dir, args.out, tuple(args.tickers))
+    print("snapshot_days =", {k: v["snapshot_days"] for k, v in payload["tickers"].items()})
 
 
 if __name__ == "__main__":
