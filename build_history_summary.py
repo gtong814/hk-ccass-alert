@@ -10,12 +10,24 @@ import pandas as pd
 
 DEFAULT_DATA_DIR = Path("data")
 DEFAULT_OUT_PATH = Path("history_summary.json")
-DEFAULT_TICKERS = ("06693", "01177", "00697", "00700")
+DEFAULT_TICKERS = ("06693", "01177", "00697")
 
-DATE_COLS = ("date", "snapshot_date", "as_of", "trade_date", "dt")
-BROKER_COLS = ("participant_id", "broker_id", "ccass_id", "id", "code", "seat")
-NAME_COLS = ("participant_name", "name", "broker_name")
-SHARE_COLS = ("shareholding", "shares", "holdings", "qty", "quantity", "balance")
+DATE_COLS = (
+    "最後持股", "日期", "快照日期", "交易日期",
+    "date", "snapshot_date", "as_of", "trade_date", "dt",
+)
+BROKER_COLS = (
+    "中央結算系統編號", "參與者編號", "經紀編號", "編號",
+    "participant_id", "broker_id", "ccass_id", "id", "code", "seat",
+)
+NAME_COLS = (
+    "名稱", "參與者名稱", "經紀名稱",
+    "participant_name", "name", "broker_name",
+)
+SHARE_COLS = (
+    "持股", "持股量", "持倉",
+    "shareholding", "shares", "holdings", "qty", "quantity", "balance",
+)
 SB_IDS = {"A00003", "A00004"}
 
 
@@ -25,10 +37,11 @@ def _norm_ticker(val: Any) -> str:
 
 
 def _find_col(df: pd.DataFrame, candidates: tuple[str, ...]) -> str | None:
-    lower_map = {c.strip().lower(): c for c in df.columns}
+    norm_map = {re.sub(r"\s+", "", str(c)).lower(): c for c in df.columns}
     for cand in candidates:
-        if cand in lower_map:
-            return lower_map[cand]
+        key = re.sub(r"\s+", "", cand).lower()
+        if key in norm_map:
+            return norm_map[key]
     return None
 
 
@@ -66,7 +79,6 @@ def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str |
     share_col = _find_col(df, SHARE_COLS)
     name_col = _find_col(df, NAME_COLS)
 
-    # Case A: Wide/history-style CSV already containing southbound_shares / c00019_shares
     sb_col = _find_col(df, ("southbound_shares", "sb_shares"))
     c19_col = _find_col(df, ("c00019_shares", "hsbc_shares"))
     b01_col = _find_col(df, ("b01654_shares",))
@@ -78,18 +90,17 @@ def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str |
             "southbound_shares": _parse_int(row[sb_col]),
             "c00019_shares": _parse_int(row[c19_col]),
             "b01654_shares": _parse_int(row[b01_col]) if b01_col else 0,
-            "source_file": csv_path.name,
         }
 
-    # Case B: Per-participant CCASS daily/prev CSV
     if not broker_col or not share_col:
         return None
 
     dt = fallback_date
     if date_col:
-        vals = df[date_col].dropna().astype(str)
+        vals = df[date_col].dropna().astype(str).str.strip()
+        vals = vals[vals != ""]
         if not vals.empty:
-            dt = vals.iloc[-1][:10]
+            dt = str(vals.mode().iloc[0] if not vals.mode().empty else vals.iloc[-1])[:10]
     if not dt:
         dt = pd.Timestamp.utcnow().strftime("%Y-%m-%d")
 
@@ -102,11 +113,11 @@ def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str |
         pname = str(r[name_col]).upper() if name_col and pd.notna(r[name_col]) else ""
         shares = _parse_int(r[share_col])
 
-        if pid in SB_IDS or "CHINA CONNECT" in pname or "STOCK CONNECT" in pname:
+        if pid in SB_IDS or "CHINA CONNECT" in pname or "STOCK CONNECT" in pname or "中國證券登記結算" in pname:
             sb_total += shares
-        if pid == "C00019" or "HSBC" in pname:
+        if pid == "C00019" or "HSBC" in pname or "滙豐" in pname or "匯豐" in pname:
             c19_total += shares
-        if pid == "B01654":
+        if pid == "B01654" or "中國國際金融" in pname:
             b01_total += shares
 
     return {
@@ -114,7 +125,6 @@ def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str |
         "southbound_shares": sb_total,
         "c00019_shares": c19_total,
         "b01654_shares": b01_total,
-        "source_file": csv_path.name,
     }
 
 
@@ -163,7 +173,8 @@ def build_summary(
 
     for p in data_dir.glob("*_daily.csv"):
         t = _norm_ticker(p.stem.replace("_daily", ""))
-        tracked.add(t)
+        if t in {_norm_ticker(x) for x in tickers}:
+            tracked.add(t)
 
     tickers_payload: dict[str, dict[str, Any]] = {}
 
@@ -172,7 +183,7 @@ def build_summary(
 
         for old in merged_by_ticker.get(ticker, []):
             dt = str(old.get("date", ""))[:10]
-            if dt:
+            if dt and dt != "unknown":
                 by_date[dt] = {
                     "date": dt,
                     "southbound_shares": _parse_int(old.get("southbound_shares")),
