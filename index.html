@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>hk-ccass-alert — 多股 CCASS 籌碼監控面板</title>
+  <title>hk-ccass-alert · 多股 CCASS 籌碼監控面板</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #0b1020;
-      --panel: #121a30;
-      --panel-2: #182340;
+      --panel1: #121a30;
+      --panel2: #182340;
       --border: #27365e;
       --text: #e6ecf8;
       --muted: #93a4c7;
@@ -28,139 +28,50 @@
     }
     .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 18px 56px; }
     header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 12px;
-      margin-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 14px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 18px;
     }
-    h1 { margin: 0; font-size: 1.45rem; }
-    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
-    .actions, .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-    .tabs { margin-bottom: 16px; }
-    .tab, .btn {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 7px 14px;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      text-decoration: none;
-      cursor: pointer;
+    h1 { margin: 0; font-size: 20px; }
+    .meta { color: var(--muted); font-size: 13px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+    .tab-btn, .act-btn {
+      background: var(--panel1); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; text-decoration: none;
     }
-    .tab.active {
-      background: var(--accent);
-      color: #061224;
-      border-color: var(--accent);
-      font-weight: 700;
-    }
-    .btn:hover, .tab:hover { border-color: var(--accent); }
-    .grid-4 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
-    }
+    .tab-btn.active { background: var(--accent); color: #061021; border-color: var(--accent); font-weight: 700; }
+    .act-btn:hover, .tab-btn:hover { border-color: var(--accent); }
+    .spacer { flex: 1; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 900px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
+      background: linear-gradient(180deg, var(--panel2), var(--panel1));
+      border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
     }
-    .card .label { color: var(--muted); font-size: 0.82rem; }
-    .card .val {
-      font-size: 1.32rem;
-      font-weight: 700;
-      margin-top: 4px;
-      font-variant-numeric: tabular-nums;
-    }
-    .card .chg {
-      font-size: 0.88rem;
-      margin-top: 4px;
-      font-variant-numeric: tabular-nums;
-    }
+    .card-label { color: var(--muted); font-size: 12px; }
+    .card-val { font-size: 22px; font-weight: 700; margin: 4px 0; }
+    .card-sub { color: var(--muted); font-size: 12px; }
     .up { color: var(--up); }
     .down { color: var(--down); }
-    .flat { color: var(--muted); }
-    .alert-box {
-      background: rgba(220, 38, 38, 0.14);
-      border: 1px solid rgba(248, 113, 113, 0.55);
-      border-radius: 12px;
-      padding: 14px 16px;
-      margin-bottom: 16px;
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    .chart-box { position: relative; height: 290px; }
+    .notice {
+      background: rgba(250, 204, 21, 0.08); border: 1px solid rgba(250, 204, 21, 0.35);
+      color: var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px;
       display: none;
     }
-    .alert-box.warn-only {
-      background: rgba(234, 179, 8, 0.14);
-      border-color: rgba(250, 204, 21, 0.55);
+    .winrate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+    .wr-item { background: var(--panel1); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; }
+    .table-wrap { max-height: 360px; overflow: auto; }
+    pre.report {
+      white-space: pre-wrap; background: var(--panel1); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; font-size: 13px; max-height: 360px; overflow: auto; margin: 0;
     }
-    .section {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin-bottom: 16px;
-    }
-    .section h2 { margin: 0 0 12px; font-size: 1.08rem; }
-    .chart-wrap { position: relative; height: 270px; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.88rem;
-      font-variant-numeric: tabular-nums;
-    }
-    th, td {
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-      white-space: nowrap;
-    }
-    th {
-      color: var(--muted);
-      background: var(--panel-2);
-      position: sticky;
-      top: 0;
-      z-index: 1;
-    }
-    .num { text-align: right; }
-    .table-wrap {
-      max-height: 460px;
-      overflow: auto;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-    }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      margin-bottom: 10px;
-    }
-    input[type="search"] {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 11px;
-      min-width: 230px;
-      font-size: 0.88rem;
-    }
-    label.chk {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.86rem;
-      color: var(--muted);
-    }
-    code {
-      background: var(--panel-2);
-      padding: 2px 6px;
-      border-radius: 5px;
-      font-size: 0.85em;
-    }
+    .drawer { display: none; margin-bottom: 16px; }
+    .drawer.open { display: block; }
   </style>
 </head>
 <body>
@@ -168,433 +79,313 @@
     <header>
       <div>
         <h1>hk-ccass-alert · 多股 CCASS 籌碼監控面板</h1>
-        <div class="sub" id="metaLine">載入中…</div>
-      </div>
-      <div class="actions">
-        <button class="btn" id="reloadBtn">重新整理</button>
-        <a class="btn" id="rawReportLink" href="data/06693_report.md" target="_blank">原始報告</a>
-        <a class="btn" id="downloadCsvLink" href="data/06693_daily.csv" download>下載 CSV</a>
-        <a class="btn" href="https://github.com/gtong814/hk-ccass-alert/actions" target="_blank">Actions</a>
+        <div class="meta" id="metaLine">目前股票：06693.HK · 來源：data/06693_daily.csv · 更新：載入中…</div>
       </div>
     </header>
 
-    <div class="tabs" id="stockTabs"></div>
-    <div id="alertBox" class="alert-box"></div>
+    <div class="toolbar">
+      <button class="tab-btn active" data-code="06693">06693.HK</button>
+      <button class="tab-btn" data-code="01177">01177.HK</button>
+      <button class="tab-btn" data-code="00697">00697.HK</button>
+      <div class="spacer"></div>
+      <button class="act-btn" id="btnRefresh">重新整理</button>
+      <button class="act-btn" id="btnReport">原始報告</button>
+      <a class="act-btn" id="btnCsv" href="data/06693_daily.csv" download>下載 CSV</a>
+      <a class="act-btn" href="https://github.com/gtong814/hk-ccass-alert/actions" target="_blank" rel="noopener">Actions</a>
+    </div>
+
+    <div class="notice" id="noticeBox"></div>
 
     <div class="grid-4">
       <div class="card">
-        <div class="label">中金香港 (B01654)</div>
-        <div class="val" id="kpi-cicc-h">—</div>
-        <div class="chg flat" id="kpi-cicc-d">變動 —</div>
+        <div class="card-label">北水 5 日累計淨流</div>
+        <div class="card-val" id="kNorth5">-</div>
+        <div class="card-sub" id="kSnapInfo">快照 - 日</div>
       </div>
       <div class="card">
-        <div class="label">匯豐銀行 (C00019)</div>
-        <div class="val" id="kpi-hsbc-h">—</div>
-        <div class="chg flat" id="kpi-hsbc-d">變動 —</div>
+        <div class="card-label">北水 20 日累計淨流</div>
+        <div class="card-val" id="kNorth20">-</div>
+        <div class="card-sub" id="kLatestDate">截至 -</div>
       </div>
       <div class="card">
-        <div class="label">美林 (B01224)</div>
-        <div class="val" id="kpi-mlfe-h">—</div>
-        <div class="chg flat" id="kpi-mlfe-d">變動 —</div>
+        <div class="card-label">滙豐 5 日累計淨流 (C00019)</div>
+        <div class="card-val" id="kHsbc5">-</div>
+        <div class="card-sub">C00019</div>
       </div>
       <div class="card">
-        <div class="label">北水合計 (A00003+A00004)</div>
-        <div class="val" id="kpi-north-h">—</div>
-        <div class="chg flat" id="kpi-north-d">變動 —</div>
+        <div class="card-label">滙豐 20 日累計淨流 (C00019)</div>
+        <div class="card-val" id="kHsbc20">-</div>
+        <div class="card-sub">C00019</div>
       </div>
     </div>
 
-    <div class="grid-4">
+    <div class="drawer card" id="reportDrawer">
+      <div class="card-label" style="margin-bottom:8px;">原始報告</div>
+      <pre class="report" id="reportContent">載入中…</pre>
+    </div>
+
+    <div class="grid-2">
       <div class="card">
-        <div class="label">北水 5 日累計淨流</div>
-        <div class="val flat" id="flow-north-5d">—</div>
-        <div class="chg flat" id="flow-north-meta">快照 —</div>
+        <div class="card-label" style="margin-bottom:8px;">歷史持股走勢 (history_summary.json)</div>
+        <div class="chart-box"><canvas id="holdChart"></canvas></div>
       </div>
       <div class="card">
-        <div class="label">北水 20 日累計淨流</div>
-        <div class="val flat" id="flow-north-20d">—</div>
-        <div class="chg flat" id="flow-meta-date">截至 —</div>
-      </div>
-      <div class="card">
-        <div class="label">匯豐 5 日累計淨流</div>
-        <div class="val flat" id="flow-hsbc-5d">—</div>
-        <div class="chg flat">C00019</div>
-      </div>
-      <div class="card">
-        <div class="label">匯豐 20 日累計淨流</div>
-        <div class="val flat" id="flow-hsbc-20d">—</div>
-        <div class="chg flat">C00019</div>
+        <div class="card-label" style="margin-bottom:8px;">多日淨流柱狀圖（北水 vs 滙豐）</div>
+        <div class="chart-box"><canvas id="flowChart"></canvas></div>
       </div>
     </div>
 
-    <div class="section">
-      <h2>歷史持股走勢（history_summary.json）</h2>
-      <div class="chart-wrap">
-        <canvas id="historyChart"></canvas>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-label" style="margin-bottom:8px;">籌碼勝率統計 (winrate_summary_{code}.json)</div>
+      <div class="winrate-grid" id="winrateBox">
+        <div class="wr-item">尚未產生勝率 JSON，累積足夠快照並執行 ccass_winrate.py 後會自動顯示。</div>
       </div>
     </div>
 
-    <div class="section">
-      <h2>多日淨流柱狀圖（北水 vs 匯豐）</h2>
-      <div class="chart-wrap">
-        <canvas id="flowChart"></canvas>
-      </div>
-    </div>
-
-    <div class="section">
-      <h2>每日摘要報告</h2>
-      <div id="reportRender">載入中…</div>
-    </div>
-
-    <div class="section">
-      <h2>完整中央結算席位明細</h2>
-      <div class="toolbar">
-        <input type="search" id="searchInput" placeholder="搜尋編號或券商名稱（如 B01654、匯豐）" />
-        <label class="chk"><input type="checkbox" id="onlyChanged" /> 只顯示有變動席位</label>
-        <span class="sub" id="rowCount"></span>
-      </div>
+    <div class="card">
+      <div class="card-label" style="margin-bottom:8px;">中央結算席位明細</div>
       <div class="table-wrap">
-        <table id="csvTable"><thead></thead><tbody></tbody></table>
+        <table>
+          <thead>
+            <tr>
+              <th>編號</th>
+              <th>名稱</th>
+              <th>持股</th>
+              <th>變動</th>
+              <th>持股%</th>
+              <th>最後持股</th>
+            </tr>
+          </thead>
+          <tbody id="seatTbody">
+            <tr><td colspan="6">載入中…</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
 
   <script>
-    let stockList = ["06693", "01177", "00697"];
+    const STOCKS = {
+      "06693": "6693.HK",
+      "01177": "1177.HK",
+      "00697": "0697.HK",
+    };
     let currentCode = "06693";
-    let allCsvData = { headers: [], rows: [] };
-    let historyChart = null;
+    let holdChart = null;
     let flowChart = null;
 
-    const toInt = (v) => {
-      const n = parseInt(String(v ?? "").replace(/,/g, "").trim(), 10);
-      return Number.isNaN(n) ? 0 : n;
+    const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    const fmtNum = (n) => {
+      const v = Number(n || 0);
+      return (v > 0 ? "+" : "") + v.toLocaleString("en-US");
     };
-    const fmt = (n) => n.toLocaleString("en-HK");
-    const fmtSigned = (n) => (n > 0 ? `+${fmt(n)}` : fmt(n));
-    const chgClass = (n) => (n > 0 ? "up" : n < 0 ? "down" : "flat");
+    const clsFlow = (n) => (Number(n) > 0 ? "up" : Number(n) < 0 ? "down" : "");
 
-    function parseCSV(text) {
-      const lines = text.replace(/\r\n/g, "\n").split("\n").filter(l => l.trim() !== "");
-      if (!lines.length) return { headers: [], rows: [] };
-      const splitLine = (line) => {
-        const out = [];
-        let cur = "", inQ = false;
-        for (const ch of line) {
-          if (ch === '"') inQ = !inQ;
-          else if (ch === "," && !inQ) { out.push(cur); cur = ""; }
-          else cur += ch;
-        }
-        out.push(cur);
-        return out.map(s => s.trim());
-      };
-      return { headers: splitLine(lines[0]), rows: lines.slice(1).map(splitLine) };
+    function showNotice(msg) {
+      const el = document.getElementById("noticeBox");
+      if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
+      el.style.display = "block";
+      el.textContent = msg;
     }
 
-    function renderSimpleMarkdown(md) {
-      const lines = md.split("\n");
-      let html = "", inTable = false, inList = false;
-      const esc = (s) => s
-        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-        .replace(/`(.+?)`/g, "<code>$1</code>");
-      for (const raw of lines) {
-        const line = raw.trim();
-        if (/^\|.*\|$/.test(line)) {
-          const cells = line.slice(1, -1).split("|").map(c => c.trim());
-          if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
-          if (!inTable) {
-            html += "<table><thead><tr>" + cells.map(c => `<th>${esc(c)}</th>`).join("") + "</tr></thead><tbody>";
-            inTable = true;
-          } else {
-            html += "<tr>" + cells.map(c => `<td>${esc(c)}</td>`).join("") + "</tr>";
-          }
-          continue;
-        } else if (inTable) { html += "</tbody></table>"; inTable = false; }
-        if (/^- /.test(line)) {
-          if (!inList) { html += "<ul>"; inList = true; }
-          html += `<li>${esc(line.slice(2))}</li>`;
-          continue;
-        } else if (inList) { html += "</ul>"; inList = false; }
-        if (line.startsWith("### ")) html += `<h3>${esc(line.slice(4))}</h3>`;
-        else if (line.startsWith("## ")) html += `<h3>${esc(line.slice(3))}</h3>`;
-        else if (line) html += `<p>${esc(line)}</p>`;
-      }
-      if (inTable) html += "</tbody></table>";
-      if (inList) html += "</ul>";
-      return html;
-    }
-
-    function renderTabs() {
-      const wrap = document.getElementById("stockTabs");
-      wrap.innerHTML = stockList.map(c =>
-        `<button class="tab ${c === currentCode ? "active" : ""}" data-code="${c}">${c}.HK</button>`
-      ).join("");
-      wrap.querySelectorAll(".tab").forEach(btn => {
-        btn.addEventListener("click", () => {
-          currentCode = btn.dataset.code;
-          renderTabs();
-          loadStock(currentCode);
-        });
+    function parseCsv(text) {
+      const lines = text.trim().split(/\r?\n/);
+      if (lines.length < 2) return [];
+      const headers = lines[0].split(",").map((h) => h.trim());
+      return lines.slice(1).map((line) => {
+        const cols = line.split(",");
+        const row = {};
+        headers.forEach((h, i) => { row[h] = (cols[i] || "").trim(); });
+        return row;
       });
     }
 
-    function renderCsvTable() {
-      const q = document.getElementById("searchInput").value.trim().toLowerCase();
-      const onlyChg = document.getElementById("onlyChanged").checked;
-      const { headers, rows } = allCsvData;
-      const chgIdx = headers.findIndex(h => h.includes("變動"));
-      const filtered = rows.filter(r => {
-        if (onlyChg && chgIdx >= 0 && toInt(r[chgIdx]) === 0) return false;
-        if (!q) return true;
-        return r.some(cell => String(cell).toLowerCase().includes(q));
-      });
-      document.querySelector("#csvTable thead").innerHTML = "<tr>" + headers.map(h => `<th>${h}</th>`).join("") + "</tr>";
-      document.querySelector("#csvTable tbody").innerHTML = filtered.slice(0, 250).map(r =>
-        "<tr>" + r.map((cell, i) => {
-          const isChg = i === chgIdx;
-          const n = toInt(cell);
-          const cls = isChg ? `num ${chgClass(n)}` : (i === 2 || i === 4 ? "num" : "");
-          return `<td class="${cls}">${isChg ? fmtSigned(n) : cell}</td>`;
-        }).join("") + "</tr>"
-      ).join("");
-      document.getElementById("rowCount").textContent =
-        `顯示 ${Math.min(filtered.length, 250)} / ${filtered.length} 筆（總計 ${rows.length} 筆）`;
-    }
+    function renderCharts(series) {
+      const up = cssVar("--up") || "#4ade80";
+      const down = cssVar("--down") || "#f87171";
+      const accent = cssVar("--accent") || "#38bdf8";
+      const muted = cssVar("--muted") || "#93a4c7";
 
-    function updateKPIs({ headers, rows }) {
-      const idIdx = headers.findIndex(h => h.includes("編號"));
-      const holdIdx = headers.findIndex(h => h === "持股");
-      const chgIdx = headers.findIndex(h => h.includes("變動"));
-      const dateIdx = headers.findIndex(h => h.includes("最後持股"));
-      if (idIdx < 0 || holdIdx < 0) return;
-      const map = Object.fromEntries(rows.map(r => [r[idIdx], r]));
-      const setCard = (prefix, codes) => {
-        let hSum = 0, dSum = 0, dt = "";
-        for (const c of codes) {
-          const row = map[c];
-          if (!row) continue;
-          hSum += toInt(row[holdIdx]);
-          dSum += chgIdx >= 0 ? toInt(row[chgIdx]) : 0;
-          if (!dt && dateIdx >= 0) dt = row[dateIdx] || "";
-        }
-        document.getElementById(`kpi-${prefix}-h`).textContent = fmt(hSum);
-        const dEl = document.getElementById(`kpi-${prefix}-d`);
-        dEl.textContent = `變動 ${fmtSigned(dSum)}${dt ? ` · ${dt}` : ""}`;
-        dEl.className = `chg ${chgClass(dSum)}`;
-      };
-      setCard("cicc", ["B01654"]);
-      setCard("hsbc", ["C00019"]);
-      setCard("mlfe", ["B01224"]);
-      setCard("north", ["A00003", "A00004"]);
-    }
+      const labels = series.map((d) => d.date);
+      const northHold = series.map((d) => Number(d.north_hold || 0));
+      const hsbcHold = series.map((d) => Number(d.hsbc_hold || 0));
+      const northFlow = series.map((d) => Number(d.north_flow || 0));
+      const hsbcFlow = series.map((d) => Number(d.hsbc_flow || 0));
 
-    function renderHistoryChart(series) {
-      const ctx = document.getElementById("historyChart").getContext("2d");
-      if (historyChart) historyChart.destroy();
-      if (!Array.isArray(series) || !series.length) return;
-
-      historyChart = new Chart(ctx, {
+      if (holdChart) holdChart.destroy();
+      holdChart = new Chart(document.getElementById("holdChart"), {
         type: "line",
         data: {
-          labels: series.map(x => x.date),
+          labels,
           datasets: [
-            {
-              label: "北水持股 (A00003+A00004)",
-              data: series.map(x => x.north_hold),
-              borderColor: "#38bdf8",
-              backgroundColor: "rgba(56, 189, 248, 0.12)",
-              tension: 0.25,
-              pointRadius: 3
-            },
-            {
-              label: "匯豐持股 (C00019)",
-              data: series.map(x => x.hsbc_hold),
-              borderColor: "#4ade80",
-              backgroundColor: "rgba(74, 222, 128, 0.12)",
-              tension: 0.25,
-              pointRadius: 3
-            }
-          ]
+            { label: "北水持股 (A00003+A00004)", data: northHold, borderColor: accent, tension: 0.25, yAxisID: "y" },
+            { label: "滙豐持股 (C00019)", data: hsbcHold, borderColor: up, tension: 0.25, yAxisID: "y1" },
+          ],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: "#e6ecf8" } } },
+          plugins: { legend: { labels: { color: muted } } },
           scales: {
-            x: { ticks: { color: "#93a4c7" }, grid: { color: "rgba(147,164,199,0.12)" } },
-            y: { ticks: { color: "#93a4c7" }, grid: { color: "rgba(147,164,199,0.12)" } }
-          }
-        }
+            x: { ticks: { color: muted } },
+            y: { position: "left", ticks: { color: muted } },
+            y1: { position: "right", grid: { drawOnChartArea: false }, ticks: { color: muted } },
+          },
+        },
       });
-    }
 
-    function renderFlowChart(series) {
-      const ctx = document.getElementById("flowChart").getContext("2d");
       if (flowChart) flowChart.destroy();
-      if (!Array.isArray(series) || !series.length) return;
-
-      const northVals = series.map(x => toInt(x.north_flow));
-      const hsbcVals = series.map(x => toInt(x.hsbc_flow));
-
-      flowChart = new Chart(ctx, {
+      flowChart = new Chart(document.getElementById("flowChart"), {
         type: "bar",
         data: {
-          labels: series.map(x => x.date),
+          labels,
           datasets: [
             {
-              label: "北水每日淨流 (A00003+A00004)",
-              data: northVals,
-              backgroundColor: northVals.map(v => v >= 0 ? "rgba(74, 222, 128, 0.82)" : "rgba(248, 113, 113, 0.82)"),
-              borderColor: northVals.map(v => v >= 0 ? "#4ade80" : "#f87171"),
-              borderWidth: 1
+              label: "北水每日淨流",
+              data: northFlow,
+              backgroundColor: northFlow.map((v) => (v >= 0 ? up : down)),
+              maxBarThickness: 48,
+              barPercentage: 0.45,
+              categoryPercentage: 0.65,
             },
             {
-              label: "匯豐每日淨流 (C00019)",
-              data: hsbcVals,
-              backgroundColor: hsbcVals.map(v => v >= 0 ? "rgba(56, 189, 248, 0.72)" : "rgba(251, 146, 60, 0.78)"),
-              borderColor: hsbcVals.map(v => v >= 0 ? "#38bdf8" : "#fb923c"),
-              borderWidth: 1
-            }
-          ]
+              label: "滙豐每日淨流",
+              data: hsbcFlow,
+              backgroundColor: hsbcFlow.map((v) => (v >= 0 ? "rgba(74,222,128,0.55)" : "rgba(248,113,113,0.55)")),
+              maxBarThickness: 48,
+              barPercentage: 0.45,
+              categoryPercentage: 0.65,
+            },
+          ],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: {
-            legend: { labels: { color: "#e6ecf8" } },
-            tooltip: {
-              callbacks: {
-                label: (c) => `${c.dataset.label}: ${fmtSigned(toInt(c.raw))}`
-              }
-            }
-          },
+          plugins: { legend: { labels: { color: muted } } },
           scales: {
-            x: { ticks: { color: "#93a4c7" }, grid: { color: "rgba(147,164,199,0.12)" } },
-            y: {
-              ticks: { color: "#93a4c7", callback: (v) => fmtSigned(toInt(v)) },
-              grid: { color: "rgba(147,164,199,0.18)" }
-            }
-          }
-        }
+            x: { ticks: { color: muted }, grid: { display: false } },
+            y: { ticks: { color: muted }, beginAtZero: true },
+          },
+        },
       });
     }
 
-    async function loadHistorySummary(code) {
-      const resetFlows = () => {
-        for (const id of ["flow-north-5d", "flow-north-20d", "flow-hsbc-5d", "flow-hsbc-20d"]) {
-          const el = document.getElementById(id);
-          el.textContent = "—";
-          el.className = "val flat";
-        }
-        document.getElementById("flow-north-meta").textContent = "快照 —";
-        document.getElementById("flow-meta-date").textContent = "截至 —";
-        renderHistoryChart([]);
-        renderFlowChart([]);
-      };
-
-      const setFlow = (id, val) => {
-        const el = document.getElementById(id);
-        if (val === undefined || val === null) {
-          el.textContent = "—";
-          el.className = "val flat";
-          return;
-        }
-        el.textContent = fmtSigned(val);
-        el.className = `val ${chgClass(val)}`;
-      };
-
-      try {
-        const res = await fetch(`data/history_summary.json?t=${Date.now()}`);
-        if (!res.ok) return resetFlows();
-        const j = await res.json();
-        const info = j.stocks && j.stocks[code];
-        if (!info) return resetFlows();
-
-        setFlow("flow-north-5d", info.north_5d);
-        setFlow("flow-north-20d", info.north_20d);
-        setFlow("flow-hsbc-5d", info.hsbc_5d);
-        setFlow("flow-hsbc-20d", info.hsbc_20d);
-        document.getElementById("flow-north-meta").textContent = `快照 ${info.snapshots} 日`;
-        document.getElementById("flow-meta-date").textContent = `截至 ${info.latest_date}`;
-        renderHistoryChart(info.series || []);
-        renderFlowChart(info.series || []);
-      } catch (_) {
-        resetFlows();
+    function renderWinrate(data) {
+      const box = document.getElementById("winrateBox");
+      if (!data || !Array.isArray(data.scenarios) || data.scenarios.length === 0) {
+        box.innerHTML = '<div class="wr-item">尚無可用勝率樣本（需累積足夠快照並執行 ccass_winrate.py）。</div>';
+        return;
       }
+      box.innerHTML = data.scenarios.map((s) => {
+        const h5 = s.horizons && s.horizons["5d"];
+        const line5 = h5
+          ? `5日：勝率 ${h5.win_rate_pct}% | 期望值 ${h5.expectancy_pct}% (n=${h5.n})`
+          : "5日：樣本不足";
+        return `<div class="wr-item"><strong>${s.scenario}</strong><br/><span class="meta">觸發 ${s.triggers} 次 · ${line5}</span></div>`;
+      }).join("");
     }
 
-    async function loadManifest() {
-      try {
-        const res = await fetch(`data/manifest.json?t=${Date.now()}`);
-        if (!res.ok) return;
-        const m = await res.json();
-        if (Array.isArray(m.stocks) && m.stocks.length) {
-          stockList = m.stocks.map(s => s.code);
-          if (!stockList.includes(currentCode)) currentCode = stockList[0];
-        }
-      } catch (_) {}
-    }
-
-    async function loadStock(code) {
+    async function loadDashboard(code) {
+      currentCode = code;
       const ts = Date.now();
-      const reportFile = `data/${code}_report.md`;
-      const csvFile = `data/${code}_daily.csv`;
-      document.getElementById("rawReportLink").href = reportFile;
-      document.getElementById("downloadCsvLink").href = csvFile;
+      const warnings = [];
+
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.code === code);
+      });
+      document.getElementById("btnCsv").href = `data/${code}_daily.csv`;
+
+      let histJson = null;
+      try {
+        const r = await fetch(`data/history_summary.json?t=${ts}`);
+        if (r.ok) histJson = await r.json();
+        else warnings.push(`history_summary.json (${r.status})`);
+      } catch { warnings.push("history_summary.json (網路錯誤)"); }
+
+      const stockHist = histJson && histJson.stocks ? histJson.stocks[code] : null;
+      if (stockHist) {
+        const n5 = Number(stockHist.north_5d || 0);
+        const n20 = Number(stockHist.north_20d || 0);
+        const h5 = Number(stockHist.hsbc_5d || 0);
+        const h20 = Number(stockHist.hsbc_20d || 0);
+
+        const elN5 = document.getElementById("kNorth5");
+        const elN20 = document.getElementById("kNorth20");
+        const elH5 = document.getElementById("kHsbc5");
+        const elH20 = document.getElementById("kHsbc20");
+
+        elN5.textContent = fmtNum(n5); elN5.className = `card-val ${clsFlow(n5)}`;
+        elN20.textContent = fmtNum(n20); elN20.className = `card-val ${clsFlow(n20)}`;
+        elH5.textContent = fmtNum(h5); elH5.className = `card-val ${clsFlow(h5)}`;
+        elH20.textContent = fmtNum(h20); elH20.className = `card-val ${clsFlow(h20)}`;
+
+        document.getElementById("kSnapInfo").textContent = `快照 ${stockHist.snapshots || 0} 日`;
+        document.getElementById("kLatestDate").textContent = `截至 ${stockHist.latest_date || "-"}`;
+        renderCharts(stockHist.series || []);
+      } else {
+        renderCharts([]);
+      }
+
+      document.getElementById("metaLine").textContent =
+        `目前股票：${STOCKS[code]} · 來源：data/${code}_daily.csv · 更新：${(histJson && histJson.updated_hkt) || "未知"}`;
 
       try {
-        const resMd = await fetch(`${reportFile}?t=${ts}`);
-        if (resMd.ok) {
-          const md = await resMd.text();
-          document.getElementById("reportRender").innerHTML = renderSimpleMarkdown(md);
-          const alertLines = md.split("\n").filter(l => l.trim().startsWith("- ") && (l.includes("🔴") || l.includes("🟡")));
-          const box = document.getElementById("alertBox");
-          if (alertLines.length) {
-            box.style.display = "block";
-            box.className = alertLines.some(l => l.includes("🔴")) ? "alert-box" : "alert-box warn-only";
-            box.innerHTML = "<strong>觸發警報：</strong>" + renderSimpleMarkdown(alertLines.join("\n"));
-          } else {
-            box.style.display = "none";
-          }
-        } else {
-          document.getElementById("reportRender").textContent = `尚未產生 ${reportFile}。`;
-        }
-      } catch (e) {
-        document.getElementById("reportRender").textContent = `讀取 ${reportFile} 失敗：${e.message}`;
+        const r = await fetch(`data/${code}_daily.csv?t=${ts}`);
+        if (!r.ok) throw new Error(r.status);
+        const rows = parseCsv(await r.text());
+        document.getElementById("seatTbody").innerHTML = rows.slice(0, 80).map((row) => {
+          const chg = Number(row["變動"] || 0);
+          return `<tr>
+            <td>${row["中央結算系統編號"] || ""}</td>
+            <td>${row["名稱"] || ""}</td>
+            <td>${row["持股"] || ""}</td>
+            <td class="${clsFlow(chg)}">${row["變動"] || ""}</td>
+            <td>${row["持股%"] || ""}</td>
+            <td>${row["最後持股"] || ""}</td>
+          </tr>`;
+        }).join("") || '<tr><td colspan="6">無資料</td></tr>';
+      } catch {
+        warnings.push(`${code}_daily.csv`);
+        document.getElementById("seatTbody").innerHTML = '<tr><td colspan="6">無法載入 CSV</td></tr>';
       }
 
       try {
-        const resCsv = await fetch(`${csvFile}?t=${ts}`);
-        if (resCsv.ok) {
-          allCsvData = parseCSV(await resCsv.text());
-          updateKPIs(allCsvData);
-          renderCsvTable();
-          document.getElementById("metaLine").innerHTML =
-            `目前股票：<code>${code}.HK</code> · 來源：<code>${csvFile}</code> · 更新：${new Date().toLocaleString("zh-HK")}`;
-        } else {
-          document.getElementById("metaLine").textContent = `尚未找到 ${csvFile}`;
-        }
-      } catch (e) {
-        document.getElementById("metaLine").textContent = `讀取 ${csvFile} 失敗：${e.message}`;
+        const r = await fetch(`data/winrate_summary_${code}.json?t=${ts}`);
+        renderWinrate(r.ok ? await r.json() : null);
+      } catch { renderWinrate(null); }
+
+      const drawer = document.getElementById("reportDrawer");
+      if (drawer.classList.contains("open")) {
+        await loadReport(code, ts);
       }
 
-      await loadHistorySummary(code);
+      if (stockHist && Number(stockHist.snapshots || 0) < 6) {
+        warnings.push(`快照僅 ${stockHist.snapshots} 日（建議滿 6 日以上再看 5 日淨流與勝率）`);
+      }
+      showNotice(warnings.length ? `提示：${warnings.join(" / ")}` : "");
     }
 
-    document.getElementById("reloadBtn").addEventListener("click", async () => {
-      await loadManifest();
-      renderTabs();
-      await loadStock(currentCode);
-    });
-    document.getElementById("searchInput").addEventListener("input", renderCsvTable);
-    document.getElementById("onlyChanged").addEventListener("change", renderCsvTable);
+    async function loadReport(code, ts = Date.now()) {
+      const pre = document.getElementById("reportContent");
+      try {
+        const r = await fetch(`data/${code}_report.md?t=${ts}`);
+        pre.textContent = r.ok ? await r.text() : `找不到 data/${code}_report.md (${r.status})`;
+      } catch {
+        pre.textContent = `讀取 data/${code}_report.md 失敗`;
+      }
+    }
 
-    (async () => {
-      await loadManifest();
-      renderTabs();
-      await loadStock(currentCode);
-    })();
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => loadDashboard(btn.dataset.code));
+    });
+    document.getElementById("btnRefresh").addEventListener("click", () => loadDashboard(currentCode));
+    document.getElementById("btnReport").addEventListener("click", async () => {
+      const drawer = document.getElementById("reportDrawer");
+      drawer.classList.toggle("open");
+      if (drawer.classList.contains("open")) await loadReport(currentCode);
+    });
+
+    loadDashboard(currentCode);
   </script>
 </body>
 </html>
