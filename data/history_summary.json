@@ -1,14 +1,14 @@
 {
-  "updated_hkt": "2026-12-18 23:13 HKT",
+  "updated_hkt": "2026-12-19 09:26 HKT",
   "stocks": {
     "00697": {
       "code": "00697",
-      "snapshots": 1,
-      "latest_date": "2026-12-17",
-      "north_5d": 0,
-      "north_20d": 0,
-      "hsbc_5d": 0,
-      "hsbc_20d": 0,
+      "snapshots": 2,
+      "latest_date": "2026-12-18",
+      "north_5d": -836000,
+      "north_20d": -836000,
+      "hsbc_5d": 7130933,
+      "hsbc_20d": 7130933,
       "series": [
         {
           "date": "2026-12-17",
@@ -16,6 +16,13 @@
           "hsbc_hold": 405213124,
           "north_flow": 0,
           "hsbc_flow": 0
+        },
+        {
+          "date": "2026-12-18",
+          "north_hold": 1553875310,
+          "hsbc_hold": 412344057,
+          "north_flow": -836000,
+          "hsbc_flow": 7130933
         }
       ]
     },
@@ -39,12 +46,12 @@
     },
     "01177": {
       "code": "01177",
-      "snapshots": 1,
-      "latest_date": "2026-12-17",
-      "north_5d": 0,
-      "north_20d": 0,
-      "hsbc_5d": 0,
-      "hsbc_20d": 0,
+      "snapshots": 2,
+      "latest_date": "2026-12-18",
+      "north_5d": 544000,
+      "north_20d": 544000,
+      "hsbc_5d": 29782707,
+      "hsbc_20d": 29782707,
       "series": [
         {
           "date": "2026-12-17",
@@ -52,17 +59,24 @@
           "hsbc_hold": 5741466198,
           "north_flow": 0,
           "hsbc_flow": 0
+        },
+        {
+          "date": "2026-12-18",
+          "north_hold": 2632622669,
+          "hsbc_hold": 5771248905,
+          "north_flow": 544000,
+          "hsbc_flow": 29782707
         }
       ]
     },
     "06693": {
       "code": "06693",
-      "snapshots": 1,
-      "latest_date": "2026-12-17",
-      "north_5d": 0,
-      "north_20d": 0,
-      "hsbc_5d": 0,
-      "hsbc_20d": 0,
+      "snapshots": 2,
+      "latest_date": "2026-12-18",
+      "north_5d": -1284200,
+      "north_20d": -1284200,
+      "hsbc_5d": -11225,
+      "hsbc_20d": -11225,
       "series": [
         {
           "date": "2026-12-17",
@@ -70,6 +84,13 @@
           "hsbc_hold": 65923281,
           "north_flow": 0,
           "hsbc_flow": 0
+        },
+        {
+          "date": "2026-12-18",
+          "north_hold": 94961528,
+          "hsbc_hold": 65912056,
+          "north_flow": -1284200,
+          "hsbc_flow": -11225
         }
       ]
     }
