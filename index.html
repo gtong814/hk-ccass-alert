@@ -240,22 +240,27 @@
         data: {
           labels,
           datasets: [
-            {
-              label: "北水每日淨流",
-              data: northFlow,
-              backgroundColor: northFlow.map((v) => (v >= 0 ? up : down)),
-              maxBarThickness: 48,
-              barPercentage: 0.45,
-              categoryPercentage: 0.65,
-            },
-            {
-              label: "滙豐每日淨流",
-              data: hsbcFlow,
-              backgroundColor: hsbcFlow.map((v) => (v >= 0 ? "rgba(74,222,128,0.55)" : "rgba(248,113,113,0.55)")),
-              maxBarThickness: 48,
-              barPercentage: 0.45,
-              categoryPercentage: 0.65,
-            },
+        {
+          label: "北水每日淨流",
+          data: northFlow,
+          backgroundColor: northFlow.map((v) => (v >= 0 ? "#4ade80" : "#ef4444")),
+          borderColor: northFlow.map((v) => (v >= 0 ? "#22c55e" : "#dc2626")),
+          borderWidth: 1,
+          maxBarThickness: 36,
+          barPercentage: 0.45,
+          categoryPercentage: 0.65,
+        },
+        {
+          label: "滙豐每日淨流",
+          data: hsbcFlow,
+          backgroundColor: hsbcFlow.map((v) => (v >= 0 ? "#86efac" : "#f87171")),
+          borderColor: hsbcFlow.map((v) => (v >= 0 ? "#4ade80" : "#ef4444")),
+          borderWidth: 1,
+          maxBarThickness: 36,
+          barPercentage: 0.45,
+          categoryPercentage: 0.65,
+        },
+
           ],
         },
         options: {
