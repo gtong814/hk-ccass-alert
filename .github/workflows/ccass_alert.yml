@@ -45,7 +45,7 @@ jobs:
       - name: Build 5D/20D history summary
         run: |
           ls -la data/
-          python summary.py --data-dir data --out history_summary.json --tickers 06693 01177 00697
+          python build_history_summary.py --data-dir data --out history_summary.json --tickers 06693 01177 00697
           cp -f history_summary.json data/history_summary.json
      
       - name: Commit updated data, history, and reports
