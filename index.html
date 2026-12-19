@@ -68,9 +68,9 @@
     .kpi-val { font-size: 24px; font-weight: 700; margin: 6px 0; }
     .up { color: var(--up); }
     .down { color: var(--down); }
-    .grid-2 {
+    .grid-3 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: 12px;
       margin-bottom: 12px;
     }
@@ -132,11 +132,11 @@
     </div>
   </div>
 
-  <div class="grid-2">
+  <div class="grid-3">
     <div class="card">
       <div class="chart-head">
         <span class="chart-title">北水持股走勢 (A00003+A00004)</span>
-        <span class="hint">獨立刻度，避免雙軸誤導</span>
+        <span class="hint">獨立刻度</span>
       </div>
       <canvas id="sbHoldChart"></canvas>
     </div>
@@ -146,6 +146,13 @@
         <span class="hint">獨立刻度</span>
       </div>
       <canvas id="c19HoldChart"></canvas>
+    </div>
+    <div class="card">
+      <div class="chart-head">
+        <span class="chart-title">中金持股走勢 (B01654)</span>
+        <span class="hint">獨立刻度</span>
+      </div>
+      <canvas id="b01HoldChart"></canvas>
     </div>
   </div>
 
@@ -195,7 +202,7 @@
       ["sb5d", "sb20d", "c19_5d", "c19_20d", "b01_5d", "b01_20d"].forEach((id) => setKpi(id, null));
       document.getElementById("sbMeta").textContent = "—";
       document.getElementById("latestDateMeta").textContent = "—";
-      ["sbHold", "c19Hold", "flow"].forEach(destroyChart);
+      ["sbHold", "c19Hold", "b01Hold", "flow"].forEach(destroyChart);
     }
 
     function getTickerInfo(data, ticker) {
@@ -247,6 +254,7 @@
       const labels = info.series.map((r) => r.date);
       const sbShares = info.series.map((r) => r.southbound_shares);
       const c19Shares = info.series.map((r) => r.c00019_shares);
+      const b01Shares = info.series.map((r) => r.b01654_shares);
 
       destroyChart("sbHold");
       charts.sbHold = new Chart(document.getElementById("sbHoldChart"), {
@@ -268,10 +276,20 @@
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
       });
 
+      destroyChart("b01Hold");
+      charts.b01Hold = new Chart(document.getElementById("b01HoldChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{ label: "B01654 持股", data: b01Shares, borderColor: "#f59e0b", tension: 0.15, pointRadius: 4 }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
       const sbRaw = info.series.map((r) => r.southbound_flow ?? 0);
       const c19Raw = info.series.map((r) => r.c00019_flow ?? 0);
-      const sbPlot = useSymLog ? sbRaw.map(symLog) : sbRaw;
-      const c19Plot = useSymLog ? c19Raw.map(symLog) : c19Raw;
+      const b01Raw = info.series.map((r) => r.b01654_flow ?? 0);
+      const rawSets = [sbRaw, c19Raw, b01Raw];
 
       destroyChart("flow");
       charts.flow = new Chart(document.getElementById("flowChart"), {
@@ -281,13 +299,18 @@
           datasets: [
             {
               label: "北水每日淨流",
-              data: sbPlot,
+              data: useSymLog ? sbRaw.map(symLog) : sbRaw,
               backgroundColor: sbRaw.map((v) => (v >= 0 ? "#16a34a" : "#dc2626"))
             },
             {
               label: "C00019 每日淨流",
-              data: c19Plot,
+              data: useSymLog ? c19Raw.map(symLog) : c19Raw,
               backgroundColor: c19Raw.map((v) => (v >= 0 ? "#4ade80" : "#f87171"))
+            },
+            {
+              label: "B01654 每日淨流",
+              data: useSymLog ? b01Raw.map(symLog) : b01Raw,
+              backgroundColor: b01Raw.map((v) => (v >= 0 ? "#86efac" : "#fca5a5"))
             }
           ]
         },
@@ -298,7 +321,7 @@
             tooltip: {
               callbacks: {
                 label: (ctx) => {
-                  const rawArr = ctx.datasetIndex === 0 ? sbRaw : c19Raw;
+                  const rawArr = rawSets[ctx.datasetIndex] ?? [];
                   const row = info.series[ctx.dataIndex];
                   const tag = row?.is_baseline ? "（基準日）" : "";
                   return `${ctx.dataset.label}: ${fmt(rawArr[ctx.dataIndex])}${tag}`;
