@@ -26,8 +26,15 @@ def clean_int(val):
 
 
 def extract_date_from_path(path):
-    m = re.search(r"(\d{4}-\d{2}-\d{2})", os.path.basename(path))
-    return m.group(1) if m else ""
+    name = os.path.basename(path)
+    m = re.search(r"(\d{4}-\d{2}-\d{2})", name)
+    if m:
+        return m.group(1)
+    m2 = re.search(r"(\d{8})", name)
+    if m2:
+        d = m2.group(1)
+        return f"{d[:4]}-{d[4:6]}-{d[6:8]}"
+    return ""
 
 
 def load_snapshot(csv_path):
@@ -45,8 +52,14 @@ def load_snapshot(csv_path):
     df[id_col] = df[id_col].astype(str).str.strip()
     df["hold_num"] = df[hold_col].apply(clean_int)
 
+    date_str = extract_date_from_path(csv_path)
+    if not date_str and "最後持股" in df.columns:
+        vals = df["最後持股"].dropna().astype(str).str.strip()
+        if not vals.empty:
+            date_str = vals.iloc[0][:10]
+
     return {
-        "date": extract_date_from_path(csv_path),
+        "date": date_str,
         "north_hold": int(df[df[id_col].isin(NORTH_SEATS)]["hold_num"].sum()),
         "hsbc_hold": int(df[df[id_col] == HSBC_SEAT]["hold_num"].sum()),
     }
@@ -60,14 +73,18 @@ def build_stock_summary(code):
         if s and s["date"]:
             snaps.append(s)
 
-    snaps.sort(key=lambda x: x["date"])
     if not snaps:
         return None
+
+    # 同一日保留最後一份快照，避免重複日期污染序列
+    dedup = {}
+    for s in sorted(snaps, key=lambda x: x["date"]):
+        dedup[s["date"]] = s
+    snaps = [dedup[k] for k in sorted(dedup.keys())]
 
     series = []
     for i, s in enumerate(snaps):
         if i == 0:
-            # 首日無前一日快照對比，淨流設為 0 避免雜訊拉爆柱狀圖 Y 軸
             north_flow = 0
             hsbc_flow = 0
         else:
