@@ -2,117 +2,206 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any
-from urllib.error import URLError
-from urllib.request import urlopen
 
 import pandas as pd
 
-DEFAULT_CSV_PATH = Path("data/ccass_history.csv")
+DEFAULT_DATA_DIR = Path("data")
 DEFAULT_OUT_PATH = Path("history_summary.json")
-DEFAULT_TICKERS = ("06693", "01177", "00697")
+DEFAULT_TICKERS = ("06693", "01177", "00697", "00700")
 
-SHARE_ALIASES: dict[str, tuple[str, ...]] = {
-    "southbound_shares": ("southbound_shares", "sb_shares", "southbound_total"),
-    "c00019_shares": ("c00019_shares", "hsbc_shares", "c00019"),
-    "b01654_shares": ("b01654_shares", "b01654"),
-}
+DATE_COLS = ("date", "snapshot_date", "as_of", "trade_date", "dt")
+BROKER_COLS = ("participant_id", "broker_id", "ccass_id", "id", "code", "seat")
+NAME_COLS = ("participant_name", "name", "broker_name")
+SHARE_COLS = ("shareholding", "shares", "holdings", "qty", "quantity", "balance")
+SB_IDS = {"A00003", "A00004"}
 
 
-def _resolve_column(df: pd.DataFrame, target: str) -> str | None:
+def _norm_ticker(val: Any) -> str:
+    digits = "".join(ch for ch in str(val) if ch.isdigit())
+    return digits.zfill(5) if digits else str(val).strip().upper()
+
+
+def _find_col(df: pd.DataFrame, candidates: tuple[str, ...]) -> str | None:
     lower_map = {c.strip().lower(): c for c in df.columns}
-    for alias in SHARE_ALIASES[target]:
-        if alias in lower_map:
-            return lower_map[alias]
+    for cand in candidates:
+        if cand in lower_map:
+            return lower_map[cand]
     return None
 
 
-def _normalize_ticker(value: Any) -> str:
-    digits = "".join(ch for ch in str(value) if ch.isdigit())
-    return digits.zfill(5) if digits else str(value).strip().upper()
+def _parse_int(val: Any) -> int:
+    if val is None or (isinstance(val, float) and pd.isna(val)):
+        return 0
+    s = re.sub(r"[^0-9.-]", "", str(val))
+    if not s or s in {"-", "."}:
+        return 0
+    return int(round(float(s)))
 
 
-def _load_history_df(csv_path: Path, raw_url: str | None = None) -> pd.DataFrame:
-    if csv_path.exists():
-        return pd.read_csv(csv_path)
+def _infer_date_from_path(path: Path, manifest: dict[str, Any] | None) -> str | None:
+    if isinstance(manifest, dict):
+        for key in ("date", "snapshot_date", "as_of", "latest_date"):
+            if manifest.get(key):
+                return str(manifest[key])[:10]
+    m = re.search(r"(20\d{2}-?\d{2}-?\d{2})", path.name)
+    if not m:
+        return None
+    raw = m.group(1).replace("-", "")
+    return f"{raw[:4]}-{raw[4:6]}-{raw[6:8]}"
 
-    if raw_url:
+
+def _extract_snapshot_from_csv(csv_path: Path, ticker: str, fallback_date: str | None) -> dict[str, Any] | None:
+    if not csv_path.exists() or csv_path.stat().st_size == 0:
+        return None
+
+    df = pd.read_csv(csv_path)
+    if df.empty:
+        return None
+
+    date_col = _find_col(df, DATE_COLS)
+    broker_col = _find_col(df, BROKER_COLS)
+    share_col = _find_col(df, SHARE_COLS)
+    name_col = _find_col(df, NAME_COLS)
+
+    # Case A: Wide/history-style CSV already containing southbound_shares / c00019_shares
+    sb_col = _find_col(df, ("southbound_shares", "sb_shares"))
+    c19_col = _find_col(df, ("c00019_shares", "hsbc_shares"))
+    b01_col = _find_col(df, ("b01654_shares",))
+    if sb_col and c19_col:
+        row = df.iloc[-1]
+        dt = str(row[date_col])[:10] if date_col else (fallback_date or "unknown")
+        return {
+            "date": dt,
+            "southbound_shares": _parse_int(row[sb_col]),
+            "c00019_shares": _parse_int(row[c19_col]),
+            "b01654_shares": _parse_int(row[b01_col]) if b01_col else 0,
+            "source_file": csv_path.name,
+        }
+
+    # Case B: Per-participant CCASS daily/prev CSV
+    if not broker_col or not share_col:
+        return None
+
+    dt = fallback_date
+    if date_col:
+        vals = df[date_col].dropna().astype(str)
+        if not vals.empty:
+            dt = vals.iloc[-1][:10]
+    if not dt:
+        dt = pd.Timestamp.utcnow().strftime("%Y-%m-%d")
+
+    sb_total = 0
+    c19_total = 0
+    b01_total = 0
+
+    for _, r in df.iterrows():
+        pid = str(r[broker_col]).strip().upper()
+        pname = str(r[name_col]).upper() if name_col and pd.notna(r[name_col]) else ""
+        shares = _parse_int(r[share_col])
+
+        if pid in SB_IDS or "CHINA CONNECT" in pname or "STOCK CONNECT" in pname:
+            sb_total += shares
+        if pid == "C00019" or "HSBC" in pname:
+            c19_total += shares
+        if pid == "B01654":
+            b01_total += shares
+
+    return {
+        "date": dt,
+        "southbound_shares": sb_total,
+        "c00019_shares": c19_total,
+        "b01654_shares": b01_total,
+        "source_file": csv_path.name,
+    }
+
+
+def _load_existing_series(data_dir: Path, out_path: Path) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for candidate in (data_dir / "history_summary.json", out_path):
+        if not candidate.exists():
+            continue
         try:
-            with urlopen(raw_url, timeout=20) as resp:
-                return pd.read_csv(resp)
-        except (URLError, TimeoutError, OSError) as exc:
-            raise FileNotFoundError(
-                f"Local CSV missing at '{csv_path}' and raw URL fetch failed ({raw_url}): {exc}"
-            ) from exc
+            payload = json.loads(candidate.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        tickers = payload.get("tickers") if isinstance(payload, dict) else None
+        if not isinstance(tickers, dict):
+            continue
+        for raw_t, info in tickers.items():
+            t = _norm_ticker(raw_t)
+            series = info.get("series") if isinstance(info, dict) else None
+            if isinstance(series, list):
+                out.setdefault(t, []).extend(series)
+    return out
 
-    raise FileNotFoundError(
-        f"Missing CCASS history CSV at '{csv_path}'. "
-        "Run CCASS fetch first or pass --raw-url to pull from GitHub."
-    )
 
-
-def _rolling_flow_sum(series: list[dict[str, Any]], key: str, window: int) -> int:
-    values = [row[key] for row in series[-window:] if row[key] is not None]
-    return int(sum(values)) if values else 0
+def _rolling_sum(series: list[dict[str, Any]], key: str, window: int) -> int:
+    vals = [row[key] for row in series[-window:] if row.get(key) is not None]
+    return int(sum(vals)) if vals else 0
 
 
 def build_summary(
-    csv_path: Path = DEFAULT_CSV_PATH,
+    data_dir: Path = DEFAULT_DATA_DIR,
     out_path: Path = DEFAULT_OUT_PATH,
     tickers: tuple[str, ...] = DEFAULT_TICKERS,
-    raw_url: str | None = None,
 ) -> dict[str, Any]:
-    df = _load_history_df(csv_path, raw_url=raw_url)
-    col_map = {c.strip().lower(): c for c in df.columns}
+    data_dir.mkdir(parents=True, exist_ok=True)
 
-    ticker_col = col_map.get("ticker") or col_map.get("code") or col_map.get("symbol")
-    date_col = col_map.get("date") or col_map.get("snapshot_date")
-    if not ticker_col or not date_col:
-        raise ValueError(f"CSV must contain ticker and date columns. Found: {list(df.columns)}")
+    manifest: dict[str, Any] | None = None
+    manifest_path = data_dir / "manifest.json"
+    if manifest_path.exists():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception:
+            manifest = None
 
-    sb_col = _resolve_column(df, "southbound_shares")
-    c19_col = _resolve_column(df, "c00019_shares")
-    b01_col = _resolve_column(df, "b01654_shares")
+    merged_by_ticker = _load_existing_series(data_dir, out_path)
+    tracked = {_norm_ticker(t) for t in tickers} | set(merged_by_ticker.keys())
 
-    if not sb_col or not c19_col:
-        raise ValueError(
-            "CSV missing required share columns (need southbound_shares and c00019_shares "
-            f"or aliases). Found: {list(df.columns)}"
-        )
+    for p in data_dir.glob("*_daily.csv"):
+        t = _norm_ticker(p.stem.replace("_daily", ""))
+        tracked.add(t)
 
-    work = pd.DataFrame({
-        "ticker": df[ticker_col].map(_normalize_ticker),
-        "date": pd.to_datetime(df[date_col], errors="coerce").dt.strftime("%Y-%m-%d"),
-        "southbound_shares": pd.to_numeric(df[sb_col], errors="coerce"),
-        "c00019_shares": pd.to_numeric(df[c19_col], errors="coerce"),
-        "b01654_shares": pd.to_numeric(df[b01_col], errors="coerce") if b01_col else 0,
-    })
-
-    work = work.dropna(subset=["date", "southbound_shares", "c00019_shares"]).copy()
-    for col in ("southbound_shares", "c00019_shares", "b01654_shares"):
-        work[col] = work[col].fillna(0).round().astype("int64")
-
-    work = (
-        work.sort_values(["ticker", "date"])
-        .drop_duplicates(subset=["ticker", "date"], keep="last")
-        .reset_index(drop=True)
-    )
-
-    tracked = {_normalize_ticker(t) for t in tickers} | set(work["ticker"].unique())
     tickers_payload: dict[str, dict[str, Any]] = {}
 
     for ticker in sorted(tracked):
-        grp = work[work["ticker"] == ticker].sort_values("date").reset_index(drop=True)
+        by_date: dict[str, dict[str, Any]] = {}
+
+        for old in merged_by_ticker.get(ticker, []):
+            dt = str(old.get("date", ""))[:10]
+            if dt:
+                by_date[dt] = {
+                    "date": dt,
+                    "southbound_shares": _parse_int(old.get("southbound_shares")),
+                    "c00019_shares": _parse_int(old.get("c00019_shares")),
+                    "b01654_shares": _parse_int(old.get("b01654_shares")),
+                }
+
+        for suffix in ("_prev.csv", "_daily.csv"):
+            csv_file = data_dir / f"{ticker}{suffix}"
+            snap = _extract_snapshot_from_csv(csv_file, ticker, _infer_date_from_path(csv_file, manifest))
+            if snap and snap["date"] != "unknown":
+                by_date[snap["date"]] = {
+                    "date": snap["date"],
+                    "southbound_shares": snap["southbound_shares"],
+                    "c00019_shares": snap["c00019_shares"],
+                    "b01654_shares": snap["b01654_shares"],
+                }
+
+        ordered_dates = sorted(by_date.keys())
         series: list[dict[str, Any]] = []
         prev_sb: int | None = None
         prev_c19: int | None = None
         prev_b01: int | None = None
 
-        for idx, row in grp.iterrows():
-            sb = int(row["southbound_shares"])
-            c19 = int(row["c00019_shares"])
-            b01 = int(row["b01654_shares"])
+        for idx, dt in enumerate(ordered_dates):
+            cur = by_date[dt]
+            sb = cur["southbound_shares"]
+            c19 = cur["c00019_shares"]
+            b01 = cur["b01654_shares"]
             is_baseline = idx == 0
 
             if is_baseline or prev_sb is None or prev_c19 is None or prev_b01 is None:
@@ -129,7 +218,7 @@ def build_summary(
                 c19_pct = round((c19_flow / prev_c19) * 100, 4) if prev_c19 else None
 
             series.append({
-                "date": str(row["date"]),
+                "date": dt,
                 "is_baseline": is_baseline,
                 "southbound_shares": sb,
                 "c00019_shares": c19,
@@ -145,55 +234,46 @@ def build_summary(
         tickers_payload[ticker] = {
             "snapshot_days": len(series),
             "latest_date": series[-1]["date"] if series else None,
-            "sb_5d": _rolling_flow_sum(series, "southbound_flow", 5),
-            "sb_20d": _rolling_flow_sum(series, "southbound_flow", 20),
-            "c19_5d": _rolling_flow_sum(series, "c00019_flow", 5),
-            "c19_20d": _rolling_flow_sum(series, "c00019_flow", 20),
-            "b01_5d": _rolling_flow_sum(series, "b01654_flow", 5),
-            "b01_20d": _rolling_flow_sum(series, "b01654_flow", 20),
+            "sb_5d": _rolling_sum(series, "southbound_flow", 5),
+            "sb_20d": _rolling_sum(series, "southbound_flow", 20),
+            "c19_5d": _rolling_sum(series, "c00019_flow", 5),
+            "c19_20d": _rolling_sum(series, "c00019_flow", 20),
+            "b01_5d": _rolling_sum(series, "b01654_flow", 5),
+            "b01_20d": _rolling_sum(series, "b01654_flow", 20),
             "series": series,
         }
 
     payload: dict[str, Any] = {
         "generated_at": pd.Timestamp.utcnow().isoformat(),
-        "source_csv": str(csv_path),
+        "data_dir": str(data_dir),
         "tickers": tickers_payload,
     }
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    (data_dir / "history_summary.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     return payload
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Build history_summary.json from CCASS CSV.")
-    parser.add_argument("--csv", type=Path, default=DEFAULT_CSV_PATH, help="Input CSV path")
+    parser = argparse.ArgumentParser(description="Build history_summary.json from per-ticker CCASS CSVs.")
+    parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR, help="Directory with *_daily.csv / *_prev.csv")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT_PATH, help="Output JSON path")
-    parser.add_argument(
-        "--raw-url",
-        type=str,
-        default=None,
-        help="Optional GitHub raw CSV fallback URL when local CSV is absent",
-    )
-    parser.add_argument(
-        "--tickers",
-        nargs="*",
-        default=list(DEFAULT_TICKERS),
-        help="Tickers to ensure exist in output summary",
-    )
+    parser.add_argument("--tickers", nargs="*", default=list(DEFAULT_TICKERS), help="Tickers to track")
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
     payload = build_summary(
-        csv_path=args.csv,
+        data_dir=args.data_dir,
         out_path=args.out,
         tickers=tuple(args.tickers),
-        raw_url=args.raw_url,
     )
     counts = {k: v["snapshot_days"] for k, v in payload["tickers"].items()}
-    print(f"Wrote {args.out} | snapshot_days={counts}")
+    print(f"Wrote {args.out} and {args.data_dir / 'history_summary.json'} | snapshot_days={counts}")
 
 
 if __name__ == "__main__":
