@@ -1,0 +1,50 @@
+{
+  "generated_at": "2026-12-19T02:42:06.312884+00:00",
+  "data_dir": "data",
+  "tickers": {
+    "00697": {
+      "snapshot_days": 0,
+      "latest_date": null,
+      "sb_5d": 0,
+      "sb_20d": 0,
+      "c19_5d": 0,
+      "c19_20d": 0,
+      "b01_5d": 0,
+      "b01_20d": 0,
+      "series": []
+    },
+    "00700": {
+      "snapshot_days": 0,
+      "latest_date": null,
+      "sb_5d": 0,
+      "sb_20d": 0,
+      "c19_5d": 0,
+      "c19_20d": 0,
+      "b01_5d": 0,
+      "b01_20d": 0,
+      "series": []
+    },
+    "01177": {
+      "snapshot_days": 0,
+      "latest_date": null,
+      "sb_5d": 0,
+      "sb_20d": 0,
+      "c19_5d": 0,
+      "c19_20d": 0,
+      "b01_5d": 0,
+      "b01_20d": 0,
+      "series": []
+    },
+    "06693": {
+      "snapshot_days": 0,
+      "latest_date": null,
+      "sb_5d": 0,
+      "sb_20d": 0,
+      "c19_5d": 0,
+      "c19_20d": 0,
+      "b01_5d": 0,
+      "b01_20d": 0,
+      "series": []
+    }
+  }
+}
