@@ -26,8 +26,20 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Update GGT universe
-        continue-on-error: true
-        run: python update_ggt_universe.py
+        run: |
+          cp data/ggt_universe.csv /tmp/ggt_universe.bak 2>/dev/null || true
+          if python update_ggt_universe.py; then
+            LINES=$(wc -l < data/ggt_universe.csv 2>/dev/null || echo 0)
+            if [ "$LINES" -lt 50 ] && [ -s /tmp/ggt_universe.bak ]; then
+              echo "Universe too small ($LINES lines), restoring backup"
+              cp /tmp/ggt_universe.bak data/ggt_universe.csv
+            fi
+          else
+            echo "update_ggt_universe.py failed, restoring backup"
+            if [ -s /tmp/ggt_universe.bak ]; then
+              cp /tmp/ggt_universe.bak data/ggt_universe.csv
+            fi
+          fi
 
       - name: Fetch CCASS (funnel)
         env:
@@ -40,14 +52,18 @@ jobs:
 
       - name: Build history summary
         run: |
-          TICKERS=""
-          if [ -f scripts/load_ggt_tickers.py ]; then
-            TICKERS=$(python scripts/load_ggt_tickers.py || true)
-          fi
-          if [ -n "$TICKERS" ]; then
-            python build_history_summary.py --data-dir data --out history_summary.json --tickers $TICKERS
+          if [ -s data/ggt_universe.csv ]; then
+            python build_history_summary.py --data-dir data --universe data/ggt_universe.csv --out history_summary.json --max-tickers 500
           else
-            python build_history_summary.py --data-dir data --out history_summary.json --tickers 06693 01177 00697 00700
+            TICKERS=""
+            if [ -f scripts/load_ggt_tickers.py ]; then
+              TICKERS=$(python scripts/load_ggt_tickers.py || true)
+            fi
+            if [ -n "$TICKERS" ]; then
+              python build_history_summary.py --data-dir data --out history_summary.json --max-tickers 500 --tickers $TICKERS
+            else
+              python build_history_summary.py --data-dir data --out history_summary.json --tickers 06693 01177 00697 00700
+            fi
           fi
 
       - name: Run CCASS alerts
