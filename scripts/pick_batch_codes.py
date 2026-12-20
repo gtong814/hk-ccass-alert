@@ -8,7 +8,7 @@ UNIVERSE_FILE = DATA_DIR / "ggt_universe.csv"
 SUMMARY_FILE = BASE_DIR / "history_summary.json"
 STATE_FILE = DATA_DIR / "batch_cursor.json"
 
-CORE_CODES = ["06693", "01177", "00697", "00700", "2318"]
+CORE_CODES = ["06693", "01177", "00697", "00700", "02318"]
 BATCH_SIZE = 20
 
 universe = []
