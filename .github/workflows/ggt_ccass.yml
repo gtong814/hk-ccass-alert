@@ -27,6 +27,7 @@ jobs:
 
       - name: Update GGT universe
         run: |
+          mkdir -p data
           LINES_BEFORE=$(wc -l < data/ggt_universe.csv 2>/dev/null || echo 0)
           cp data/ggt_universe.csv /tmp/ggt_universe.bak 2>/dev/null || true
           if [ "$LINES_BEFORE" -ge 50 ]; then
@@ -48,12 +49,18 @@ jobs:
 
       - name: Fetch CCASS (funnel)
         env:
-          STOCK_CODES: "06693,01177,00697,00700"
           SCAN_MODE: "funnel"
           MAX_STOCKS: "500"
           MAX_WORKERS: "4"
           SAVE_FULL_HISTORY: "0"
-        run: python fetch_ccass.py
+        run: |
+          if [ -f scripts/pick_batch_codes.py ]; then
+            BATCH_CODES=$(python scripts/pick_batch_codes.py)
+          else
+            BATCH_CODES="06693,01177,00697,00700"
+          fi
+          echo "Fetching batch codes: $BATCH_CODES"
+          STOCK_CODES="$BATCH_CODES" python fetch_ccass.py
 
       - name: Build history summary
         run: |
