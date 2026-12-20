@@ -5,6 +5,10 @@ on:
     - cron: "30 10 * * 1-5" # 18:30 HKT (UTC+8)
   workflow_dispatch: {}
 
+concurrency:
+  group: hk-ccass-alert-main
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -36,14 +40,10 @@ jobs:
 
       - name: Build history summary
         run: |
-          TICKERS=$(python -c "
-          import os, pandas as pd
-          p = 'data/ggt_universe.csv'
-          if os.path.exists(p):
-              df = pd.read_csv(p, dtype=str)
-              col = 'code' if 'code' in df.columns else df.columns[0]
-              print(' '.join(df[col].dropna().astype(str).str.strip().head(500)))
-          ")
+          TICKERS=""
+          if [ -f scripts/load_ggt_tickers.py ]; then
+            TICKERS=$(python scripts/load_ggt_tickers.py || true)
+          fi
           if [ -n "$TICKERS" ]; then
             python build_history_summary.py --data-dir data --out history_summary.json --tickers $TICKERS
           else
@@ -62,6 +62,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
-          git diff --staged --quiet || git commit -m "Update GGT 500 universe & CCASS dashboard"
-          git pull --rebase origin main || true
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Update GGT 500 universe & CCASS dashboard"
+          git pull --rebase --autostash origin main
           git push
