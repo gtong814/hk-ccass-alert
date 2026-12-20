@@ -36,12 +36,21 @@ jobs:
 
       - name: Build history summary
         run: |
-          python build_history_summary.py \
-            --data-dir data \
-            --universe data/ggt_universe.csv \
-            --max-tickers 500 \
-            --max-series-days 30 \
-            --compact
+          TICKERS=$(python - << 'EOF'
+          import os, pandas as pd
+          p = "data/ggt_universe.csv"
+          if os.path.exists(p):
+              df = pd.read_csv(p, dtype=str)
+              col = "code" if "code" in df.columns else df.columns[0]
+              codes = [c.strip() for c in df[col].dropna().astype(str).head(500) if c.strip()]
+              print(" ".join(codes))
+          EOF
+          )
+          if [ -n "$TICKERS" ]; then
+            python build_history_summary.py --data-dir data --out history_summary.json --tickers $TICKERS
+          else
+            python build_history_summary.py --data-dir data --out history_summary.json --tickers 06693 01177 00697
+          fi
 
       - name: Run CCASS alerts
         env:
