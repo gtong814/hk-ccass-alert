@@ -48,7 +48,7 @@
     button { cursor: pointer; }
     button:hover { border-color: var(--accent); }
     button.active { background: #0ea5e9; border-color: #0ea5e9; color: #06121e; font-weight: 700; }
-    input[type="search"] { min-width: 180px; }
+    input[type="search"] { min-width: 190px; }
     .banner {
       background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text);
       border-radius: 9px; padding: 9px 12px; font-size: 13px; margin-bottom: 12px;
@@ -120,7 +120,7 @@
 
     <div class="controls">
       <div class="chip-group" id="coreChips"></div>
-      <input type="search" id="searchInput" placeholder="搜尋代號 (例如 00700)" />
+      <input type="search" id="searchInput" placeholder="搜尋代號或名稱 (例如 00700 / 騰訊)" />
       <select id="stockSelect"></select>
       <select id="filterMode">
         <option value="with_data">只看有快照數據</option>
@@ -183,17 +183,9 @@
 
   <script>
     const CORE_CODES = ["06693", "01177", "00697", "00700"];
-    const BROKER_COLS = [
-      { key: "c00019", label: "滙豐", code: "C00019" },
-      { key: "b01654", label: "中金", code: "B01654" },
-      { key: "b01274", label: "大摩", code: "B01274" },
-      { key: "b01451", label: "高盛", code: "B01451" },
-      { key: "b01224", label: "美林", code: "B01224" },
-      { key: "b01110", label: "摩通", code: "B01110" },
-      { key: "c00010", label: "花旗", code: "C00010" },
-    ];
 
     let rawData = null;
+    let stockNames = {};
     let allRows = [];
     let selectedCode = "06693";
     let rangeDays = 0;
@@ -223,6 +215,7 @@
         const last = series.length ? series[series.length - 1] : {};
         return {
           code,
+          name: info.name || stockNames[code] || "",
           snapshot_days: Number(info.snapshot_days || 0),
           latest_date: info.latest_date || "",
           sb_shares: Number(last.southbound_shares ?? info.latest_sb_shares ?? 0),
@@ -252,7 +245,7 @@
       const mode = document.getElementById("filterMode").value;
       let rows = allRows.filter((r) => {
         if (mode === "with_data" && r.snapshot_days <= 0) return false;
-        if (q && !r.code.includes(q)) return false;
+        if (q && !r.code.includes(q) && !(r.name || "").toUpperCase().includes(q)) return false;
         return true;
       });
       rows.sort((a, b) => {
@@ -271,9 +264,10 @@
       el.innerHTML = "";
       CORE_CODES.forEach((code) => {
         if (!rawData?.tickers?.[code]) return;
+        const nm = rawData?.tickers?.[code]?.name || stockNames[code] || "";
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.textContent = `${code}.HK`;
+        btn.textContent = nm ? `${code}.HK ${nm}` : `${code}.HK`;
         btn.className = code === selectedCode ? "active" : "";
         btn.onclick = () => selectStock(code);
         el.appendChild(btn);
@@ -287,7 +281,7 @@
       rows.forEach((r) => {
         const opt = document.createElement("option");
         opt.value = r.code;
-        opt.textContent = `${r.code}.HK${r.snapshot_days > 0 ? ` (${r.snapshot_days}日)` : " (待抓取)"}`;
+        opt.textContent = `${r.code}.HK${r.name ? " " + r.name : ""}${r.snapshot_days > 0 ? ` (${r.snapshot_days}日)` : " (待抓取)"}`;
         if (r.code === current) opt.selected = true;
         sel.appendChild(opt);
       });
@@ -300,12 +294,13 @@
         banner.style.display = "none";
         return;
       }
+      const labelName = row.name ? `${row.code}.HK ${row.name}` : `${row.code}.HK`;
       if (row.snapshot_days === 0) {
         banner.style.display = "block";
-        banner.textContent = `提示：${row.code}.HK 暫時未有 CCASS 快照數據，系統會於每日收市排程逐步補齊。`;
+        banner.textContent = `提示：${labelName} 暫時未有 CCASS 快照數據，系統會於每日收市排程逐步補齊。`;
       } else if (row.snapshot_days < 6) {
         banner.style.display = "block";
-        banner.textContent = `提示：${row.code}.HK 快照僅 ${row.snapshot_days} 日（建議滿 6 日以上再看 5 日淨流；首日為基準日，無前日差值）。`;
+        banner.textContent = `提示：${labelName} 快照僅 ${row.snapshot_days} 日（建議滿 6 日以上再看 5 日淨流；首日為基準日，無前日差值）。`;
       } else {
         banner.style.display = "none";
       }
@@ -335,7 +330,7 @@
         .map(
           (r) => `
           <tr data-code="${r.code}" class="${r.code === selectedCode ? "selected" : ""}">
-            <td><strong>${r.code}.HK</strong></td>
+            <td><strong>${r.code}.HK</strong>${r.name ? `<div style="font-size:11px;color:var(--muted);font-weight:400;">${r.name}</div>` : ""}</td>
             <td>${r.snapshot_days}</td>
             <td>${fmtInt(r.sb_shares)}</td>
             <td class="${clsFlow(r.sb_5d)}">${fmtSigned(r.sb_5d)}</td>
@@ -418,7 +413,7 @@
 
     function exportCsv() {
       const rows = getFilteredRows();
-      const headers = ["code", "snapshot_days", "latest_date", "sb_shares", "sb_5d", "c00019_shares", "b01654_shares", "b01274_shares", "b01451_shares", "b01224_shares", "b01110_shares", "c00010_shares"];
+      const headers = ["code", "name", "snapshot_days", "latest_date", "sb_shares", "sb_5d", "c00019_shares", "b01654_shares", "b01274_shares", "b01451_shares", "b01224_shares", "b01110_shares", "c00010_shares"];
       const lines = [headers.join(",")];
       rows.forEach((r) => lines.push(headers.map((h) => r[h]).join(",")));
       const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
@@ -435,6 +430,10 @@
         const res = await fetch(`./history_summary.json?t=${Date.now()}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         rawData = await res.json();
+        try {
+          const nRes = await fetch(`./data/stock_names.json?t=${Date.now()}`);
+          if (nRes.ok) stockNames = await nRes.json();
+        } catch (_) {}
         allRows = buildRows(rawData.tickers);
         const withData = allRows.filter((r) => r.snapshot_days > 0).length;
         const dtStr = rawData.generated_at ? new Date(rawData.generated_at).toLocaleString("zh-HK") : "";
