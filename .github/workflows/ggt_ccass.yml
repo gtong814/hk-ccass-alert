@@ -27,11 +27,16 @@ jobs:
 
       - name: Update GGT universe
         run: |
+          LINES_BEFORE=$(wc -l < data/ggt_universe.csv 2>/dev/null || echo 0)
           cp data/ggt_universe.csv /tmp/ggt_universe.bak 2>/dev/null || true
+          if [ "$LINES_BEFORE" -ge 50 ]; then
+            echo "Keeping existing universe ($LINES_BEFORE lines); skipping overwrite"
+            exit 0
+          fi
           if python update_ggt_universe.py; then
-            LINES=$(wc -l < data/ggt_universe.csv 2>/dev/null || echo 0)
-            if [ "$LINES" -lt 50 ] && [ -s /tmp/ggt_universe.bak ]; then
-              echo "Universe too small ($LINES lines), restoring backup"
+            LINES_AFTER=$(wc -l < data/ggt_universe.csv 2>/dev/null || echo 0)
+            if [ "$LINES_AFTER" -lt 50 ] && [ -s /tmp/ggt_universe.bak ]; then
+              echo "Universe too small ($LINES_AFTER lines), restoring backup"
               cp /tmp/ggt_universe.bak data/ggt_universe.csv
             fi
           else
