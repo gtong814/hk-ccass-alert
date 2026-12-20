@@ -36,16 +36,10 @@ jobs:
 
       - name: Build history summary
         run: |
-          TICKERS=$(python - << 'EOF'
-          import os, pandas as pd
-          p = "data/ggt_universe.csv"
-          if os.path.exists(p):
-              df = pd.read_csv(p, dtype=str)
-              col = "code" if "code" in df.columns else df.columns[0]
-              codes = [c.strip() for c in df[col].dropna().astype(str).head(500) if c.strip()]
-              print(" ".join(codes))
-          EOF
-          )
+          TICKERS=""
+          if [ -f scripts/load_ggt_tickers.py ]; then
+            TICKERS=$(python scripts/load_ggt_tickers.py)
+          fi
           if [ -n "$TICKERS" ]; then
             python build_history_summary.py --data-dir data --out history_summary.json --tickers $TICKERS
           else
