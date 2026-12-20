@@ -3,3 +3,4 @@ requests
 beautifulsoup4
 yfinance
 numpy
+akshare
