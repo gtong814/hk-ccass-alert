@@ -31,7 +31,7 @@ jobs:
 
       - name: Fetch CCASS (funnel)
         env:
-          STOCK_CODES: "06693,01177,00697"
+          STOCK_CODES: "06693","01177","00697"
           SCAN_MODE: "funnel"
           MAX_STOCKS: "500"
           MAX_WORKERS: "4"
