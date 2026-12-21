@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
   <title>港股通 CCASS 多席位監控儀表板</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
@@ -27,293 +28,469 @@
       color: var(--text);
     }
     .wrap { max-width: 1440px; margin: 0 auto; }
-    .header {
+    header {
       display: flex;
-      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
       gap: 12px;
       margin-bottom: 14px;
     }
-    h1 { margin: 0; font-size: 20px; letter-spacing: 0.5px; }
+    h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
     .meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
-    .toolbar {
+    .btn {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.active { background: #16324f; border-color: var(--accent); color: #fff; }
+    .controls {
       display: flex;
       flex-wrap: wrap;
+      gap: 10px;
       align-items: center;
-      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
       margin-bottom: 12px;
     }
-    .chip {
-      border: 1px solid var(--border);
-      background: var(--panel);
+    input, select {
+      background: var(--panel-2);
       color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .chip {
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    .chip.active {
-      background: var(--accent);
-      color: #06131f;
-      border-color: var(--accent);
-      font-weight: 700;
-    }
-    input[type="text"], select {
       background: var(--panel);
       border: 1px solid var(--border);
       color: var(--text);
-      padding: 6px 10px;
-      border-radius: 8px;
-      font-size: 13px;
-    }
-    button.btn {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 6px 12px;
-      border-radius: 8px;
-      font-size: 13px;
       cursor: pointer;
-    }
-    button.btn.active {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-    .notice {
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #fcd34d;
-      padding: 8px 12px;
-      border-radius: 10px;
       font-size: 13px;
-      margin-bottom: 14px;
     }
+    .chip.active { background: #16324f; border-color: var(--accent); color: #fff; }
     .cards {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
     }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 14px;
+      padding: 12px;
     }
     .card .label { font-size: 12px; color: var(--muted); }
-    .card .val { font-size: 24px; font-weight: 700; margin: 6px 0 2px; }
-    .card .sub { font-size: 12px; color: var(--muted); }
+    .card .val { font-size: 18px; font-weight: 700; margin-top: 6px; }
+    .card .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .up { color: var(--up); }
     .down { color: var(--down); }
-
-    /* 三個走勢圖：位於多席位 CCASS 持倉對比表之上 */
-    .charts-grid {
+    .charts {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
-    .chart-card {
+    .chart-box {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 14px;
-    }
-    .chart-head {
+      padding: 12px;
+      height: 280px;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
+      flex-direction: column;
+    }
+    .chart-title {
       font-size: 13px;
       font-weight: 600;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      color: var(--text);
     }
-    .chart-box { position: relative; height: 220px; width: 100%; }
-
-    .table-card {
+    .chart-canvas { position: relative; flex: 1; min-height: 0; }
+    .table-wrap {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 12px 14px;
+      overflow: hidden;
     }
     .table-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
       display: flex;
-      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 8px;
-      margin-bottom: 10px;
     }
-    .table-head h2 { margin: 0; font-size: 15px; }
-    .table-wrap { overflow-x: auto; max-height: 520px; overflow-y: auto; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-      white-space: nowrap;
-    }
+    .scroll { overflow-x: auto; max-height: 520px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td {
       padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid rgba(35,50,82,.65);
       text-align: right;
+      white-space: nowrap;
     }
-    th:first-child, td:first-child {
-      text-align: left;
-      position: sticky;
-      left: 0;
-      background: var(--panel);
-      z-index: 1;
-    }
+    th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); }
     th {
+      background: #142038;
+      color: var(--muted);
+      cursor: pointer;
       position: sticky;
       top: 0;
-      background: var(--panel-2);
       z-index: 2;
-      cursor: pointer;
-      color: #cbd5e1;
-      font-weight: 600;
     }
-    tr:hover td { background: rgba(56, 189, 248, 0.08); }
-    tr.selected td { background: rgba(56, 189, 248, 0.16); }
-    .code { font-weight: 700; display: block; }
-    .name { font-size: 12px; color: var(--muted); }
+    th:first-child { z-index: 3; background: #142038; }
+    tr:hover td { background: rgba(56,189,248,.08); }
+    tr.selected td { background: rgba(56,189,248,.16); }
     .err {
-      background: rgba(244, 63, 94, 0.15);
-      border: 1px solid rgba(244, 63, 94, 0.45);
-      color: #fda4af;
+      display: none;
+      background: rgba(244,63,94,.14);
+      border: 1px solid var(--down);
+      color: #fecdd3;
       padding: 10px 12px;
       border-radius: 10px;
       margin-bottom: 12px;
       font-size: 13px;
-      display: none;
     }
   </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="header">
+  <header>
     <div>
       <h1>港股通 CCASS 多席位監控儀表板</h1>
-      <div class="meta" id="metaLine">載入數據中...</div>
+      <div class="meta" id="metaLine">載入數據中…</div>
     </div>
-    <button class="btn" id="btnExport">匯出 CSV</button>
-  </div>
+    <div>
+      <button class="btn" id="csvBtn">匯出 CSV</button>
+    </div>
+  </header>
 
   <div class="err" id="errBox"></div>
 
-  <div class="toolbar">
-    <div id="coreChips" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-    <input type="text" id="searchInput" placeholder="搜尋代號或名稱（例如 2318）" />
+  <div class="controls">
+    <input id="searchBox" placeholder="搜尋代號或名稱 (例如 2318)" style="min-width:200px" />
     <select id="stockSelect"></select>
     <select id="filterMode">
       <option value="has">只看有快照數據</option>
       <option value="all">顯示全部股票池</option>
     </select>
-    <button class="btn active" data-range="all">全部</button>
-    <button class="btn" data-range="6">近 6 日</button>
-    <button class="btn" data-range="20">近 20 日</button>
+    <button class="btn active" data-days="0">全部</button>
+    <button class="btn" data-days="6">近 6 日</button>
+    <button class="btn" data-days="20">近 20 日</button>
   </div>
 
-  <div class="notice" id="noticeBox">載入中...</div>
+  <div class="chips" id="chips"></div>
+  <div class="cards" id="cards"></div>
 
-  <div class="cards" id="kpiCards"></div>
-
-  <!-- 三個走勢圖：位於多席位 CCASS 持倉對比表之上 -->
-  <div class="charts-grid">
-    <div class="chart-card">
-      <div class="chart-head">
-        <span>北水持股走勢 (A00003+A00004)</span>
-        <span class="meta">獨立刻度</span>
-      </div>
-      <div class="chart-box"><canvas id="chartNorth"></canvas></div>
+  <div class="charts">
+    <div class="chart-box">
+      <div class="chart-title"><span>北水持股走勢 (A00003+A00004)</span><span style="color:var(--muted);font-weight:400">獨立刻度</span></div>
+      <div class="chart-canvas"><canvas id="cNorth"></canvas></div>
     </div>
-    <div class="chart-card">
-      <div class="chart-head">
-        <span>滙豐持股走勢 (C00019)</span>
-        <span class="meta">獨立刻度</span>
-      </div>
-      <div class="chart-box"><canvas id="chartHsbc"></canvas></div>
+    <div class="chart-box">
+      <div class="chart-title"><span>滙豐持股走勢 (C00019)</span><span style="color:var(--muted);font-weight:400">獨立刻度</span></div>
+      <div class="chart-canvas"><canvas id="cHsbc"></canvas></div>
     </div>
-    <div class="chart-card">
-      <div class="chart-head">
-        <span>中金持股走勢 (B01654)</span>
-        <span class="meta">獨立刻度</span>
-      </div>
-      <div class="chart-box"><canvas id="chartCicc"></canvas></div>
+    <div class="chart-box">
+      <div class="chart-title"><span>中金持股走勢 (B01654)</span><span style="color:var(--muted);font-weight:400">獨立刻度</span></div>
+      <div class="chart-canvas"><canvas id="cCicc"></canvas></div>
     </div>
   </div>
 
-  <!-- 多席位 CCASS 持倉對比表 -->
-  <div class="table-card">
+  <div class="table-wrap">
     <div class="table-head">
-      <h2>多席位 CCASS 持倉對比表 <span class="meta">（點擊列可切換上方卡片與走勢圖，點擊表頭排序）</span></h2>
-      <span class="meta" id="rowCount">顯示 0 隻</span>
+      <span>多席位 CCASS 持倉對比表（點擊列可切換上方卡片與走勢圖，點擊表頭排序）</span>
+      <span id="countLine" style="color:var(--muted)">顯示 0 隻</span>
     </div>
-    <div class="table-wrap">
+    <div class="scroll">
       <table>
         <thead>
-          <tr id="tableHead">
-            <th data-sort="code">股份</th>
-            <th data-sort="days">快照日數</th>
-            <th data-sort="north">北水</th>
-            <th data-sort="north5d">北水 5D 淨流</th>
-            <th data-sort="c00019">滙豐 C00019</th>
-            <th data-sort="b01654">中金 B01654</th>
-            <th data-sort="b01274">大摩 B01274</th>
-            <th data-sort="b01451">高盛 B01451</th>
-            <th data-sort="b01224">美林 B01224</th>
-            <th data-sort="b01110">摩通 B01110</th>
-            <th data-sort="c00010">花旗 C00010</th>
+          <tr>
+            <th data-k="code">股份</th>
+            <th data-k="days">快照日數</th>
+            <th data-k="sb">北水</th>
+            <th data-k="sb5">北水 5D 淨流</th>
+            <th data-k="c00019">滙豐 C00019</th>
+            <th data-k="b01654">中金 B01654</th>
+            <th data-k="b01274">大摩 B01274</th>
+            <th data-k="b01451">高盛 B01451</th>
+            <th data-k="b01224">美林 B01224</th>
+            <th data-k="b01110">摩通 B01110</th>
+            <th data-k="c00010">花旗 C00010</th>
           </tr>
         </thead>
-        <tbody id="tableBody"></tbody>
+        <tbody id="tbody"></tbody>
       </table>
     </div>
   </div>
 </div>
 
 <script>
-const CORE_CODES = ["06693", "01177", "00697", "00700", "02318"];
-const SEATS = ["c00019", "b01654", "b01274", "b01451", "b01224", "b01110", "c00010"];
+const CORE = ["06693", "01177", "00697", "00700", "02318"];
+const STOCK_NAMES = {
+  "06693": "赤峰黃金",
+  "01177": "中國生物製藥",
+  "00697": "首程控股",
+  "00700": "騰訊控股",
+  "02318": "中國平安"
+};
 
 let summary = null;
-let stockNames = {};
 let rows = [];
 let selectedCode = "06693";
+let windowDays = 0;
 let sortKey = "days";
-let sortDir = -1;
-let rangeMode = "all";
-let charts = { north: null, hsbc: null, cicc: null };
+let sortAsc = false;
+let charts = {};
 
-const toNum = (v) => {
-  if (v === null || v === undefined || v === "") return 0;
-  const n = Number(String(v).replace(/,/g, ""));
-  return Number.isFinite(n) ? n : 0;
-};
-const fmtNum = (n) => Number.isFinite(n) ? Math.round(n).toLocaleString("en-US") : "0";
-const fmtSigned = (n) => {
-  if (!Number.isFinite(n)) return "0";
-  const r = Math.round(n);
-  return (r > 0 ? "+" : "") + r.toLocaleString("en-US");
-};
-const clsSigned = (n) => n > 0 ? "up" : (n < 0 ? "down" : "");
-const normCode = (c) => String(c || "").replace(/\D/g, "").padStart(5, "0");
-
-function getName(code) {
-  const k = normCode(code);
-  return stockNames[k] || stockNames[k + ".HK"] || k;
+function normCode(c) {
+  return String(c || "").replace(/\.HK$/i, "").replace(/\D/g, "").padStart(5, "0");
+}
+function getName(c) {
+  const k = normCode(c);
+  return STOCK_NAMES[k] || "";
+}
+function fmtNum(n) {
+  if (n === null || n === undefined || Number.isNaN(Number(n))) return "-";
+  const v = Number(n);
+  const abs = Math.abs(v);
+  if (abs >= 1e8) return (v / 1e8).toFixed(2) + "億";
+  if (abs >= 1e4) return (v / 1e4).toFixed(1) + "萬";
+  return v.toLocaleString("en-US");
+}
+function fmtFlow(n) {
+  if (n === null || n === undefined || Number.isNaN(Number(n))) return "-";
+  const v = Number(n);
+  return (v > 0 ? "+" : "") + fmtNum(v);
+}
+function clsFlow(n) {
+  if (n === null || n === undefined) return "";
+  return Number(n) > 0 ? "up" : Number(n) < 0 ? "down" : "";
 }
 
 function buildRows() {
-  const tickers = (summary && summary.tickers) || {};
-  const list = [];
-  for (const [rawCode, item] of Object.entries(tickers)) {
-    const code = normCode(rawCode);
-    const series = Array.isArray(item.series) ? item.series : [];
+  const tickers = summary.tickers || {};
+  rows = Object.keys(tickers).map(raw => {
+    const code = normCode(raw);
+    const t = tickers[raw] || {};
+    const series = Array.isArray(t.series) ? t.series : [];
     const last = series.length ? series[series.length - 1] : {};
-    const days = toNum(item.snapshot_days || series.length);
-    const north = toNum(item.latest_sb_shares ?? last.southbound_shares);
-    const north5d = toNum(item.sb_5d ?? item.latest_sb_flow);
+    return {
+      code,
+      name: getName(code),
+      days: Number(t.snapshot_days || series.length || 0),
+      latestDate: t.latest_date || last.date || "-",
+      sb: last.southbound_shares ?? t.latest_sb_shares ?? null,
+      sbFlow: last.southbound_flow ?? t.latest_sb_flow ?? null,
+      sb5: t.sb_5d ?? null,
+      sb20: t.sb_20d ?? null,
+      c00019: last.c00019_shares ?? null,
+      b01654: last.b01654_shares ?? null,
+      b01274: last.b01274_shares ?? null,
+      b01451: last.b01451_shares ?? null,
+      b01224: last.b01224_shares ?? null,
+      b01110: last.b01110_shares ?? null,
+      c00010: last.c00010_shares ?? null,
+      series
+    };
+  });
+}
 
-    const seatVals = {};
-    for (const s of
+function renderChips() {
+  const box = document.getElementById("chips");
+  box.innerHTML = "";
+  CORE.forEach(c => {
+    const btn = document.createElement("button");
+    btn.className = "chip" + (selectedCode === c ? " active" : "");
+    btn.textContent = c + (getName(c) ? " " + getName(c) : "");
+    btn.onclick = () => selectStock(c);
+    box.appendChild(btn);
+  });
+}
+
+function renderSelect() {
+  const sel = document.getElementById("stockSelect");
+  sel.innerHTML = "";
+  const sorted = [...rows].sort((a, b) => (b.days - a.days) || a.code.localeCompare(b.code));
+  sorted.forEach(r => {
+    const opt = document.createElement("option");
+    opt.value = r.code;
+    opt.textContent = `${r.code} ${r.name} (${r.days}日)`;
+    if (r.code === selectedCode) opt.selected = true;
+    sel.appendChild(opt);
+  });
+  sel.onchange = () => selectStock(sel.value);
+}
+
+function selectStock(code) {
+  selectedCode = normCode(code);
+  renderChips();
+  const sel = document.getElementById("stockSelect");
+  if (sel) sel.value = selectedCode;
+  renderTop();
+  renderTable();
+}
+
+function drawChart(id, label, labels, values, color) {
+  const ctx = document.getElementById(id).getContext("2d");
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels,
+      datasets: [{
+        label,
+        data: values,
+        borderColor: color,
+        backgroundColor: color + "22",
+        borderWidth: 2,
+        pointRadius: 3,
+        tension: 0.2,
+        fill: true
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: "#93a4c3", font: { size: 11 } }, grid: { color: "rgba(35,50,82,.4)" } },
+        y: { ticks: { color: "#93a4c3", font: { size: 11 }, callback: v => fmtNum(v) }, grid: { color: "rgba(35,50,82,.4)" } }
+      }
+    }
+  });
+}
+
+function renderTop() {
+  const r = rows.find(x => x.code === selectedCode) || rows[0];
+  if (!r) return;
+  const cards = [
+    { label: "目前股份", val: r.code + (r.name ? " " + r.name : ""), sub: `最新快照：${r.latestDate}（${r.days}日）` },
+    { label: "北水持股", val: fmtNum(r.sb), sub: `最新日流：${fmtFlow(r.sbFlow)}`, cls: clsFlow(r.sbFlow) },
+    { label: "北水 5D 淨流", val: fmtFlow(r.sb5), sub: `20D 淨流：${fmtFlow(r.sb20)}`, cls: clsFlow(r.sb5) },
+    { label: "滙豐 C00019", val: fmtNum(r.c00019), sub: "外資托管" },
+    { label: "中金 B01654", val: fmtNum(r.b01654), sub: "中資席位" },
+    { label: "大摩 / 高盛", val: fmtNum(r.b01274), sub: `高盛：${fmtNum(r.b01451)}` }
+  ];
+  document.getElementById("cards").innerHTML = cards.map(c =>
+    `<div class="card"><div class="label">${c.label}</div><div class="val ${c.cls || ""}">${c.val}</div><div class="sub">${c.sub}</div></div>`
+  ).join("");
+
+  const s = windowDays > 0 ? r.series.slice(-windowDays) : r.series;
+  const labels = s.map(x => x.date);
+  drawChart("cNorth", "北水", labels, s.map(x => x.southbound_shares ?? null), "#38bdf8");
+  drawChart("cHsbc", "滙豐", labels, s.map(x => x.c00019_shares ?? null), "#10b981");
+  drawChart("cCicc", "中金", labels, s.map(x => x.b01654_shares ?? null), "#f59e0b");
+}
+
+function getFiltered() {
+  const q = (document.getElementById("searchBox").value || "").trim().toLowerCase();
+  const mode = document.getElementById("filterMode").value;
+  let list = rows.filter(r => {
+    if (mode === "has" && r.days <= 0) return false;
+    if (!q) return true;
+    return r.code.includes(q) || (r.name || "").toLowerCase().includes(q);
+  });
+  list.sort((a, b) => {
+    const va = a[sortKey] ?? -Infinity;
+    const vb = b[sortKey] ?? -Infinity;
+    if (typeof va === "string") return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+    return sortAsc ? (va - vb) : (vb - va);
+  });
+  return list;
+}
+
+function renderTable() {
+  const list = getFiltered();
+  document.getElementById("countLine").textContent = `顯示 ${list.length} 隻`;
+  const tb = document.getElementById("tbody");
+  tb.innerHTML = list.map(r => `
+    <tr class="${r.code === selectedCode ? "selected" : ""}" onclick="selectStock('${r.code}')">
+      <td><strong>${r.code}</strong> ${r.name}</td>
+      <td>${r.days}</td>
+      <td>${fmtNum(r.sb)}</td>
+      <td class="${clsFlow(r.sb5)}">${fmtFlow(r.sb5)}</td>
+      <td>${fmtNum(r.c00019)}</td>
+      <td>${fmtNum(r.b01654)}</td>
+      <td>${fmtNum(r.b01274)}</td>
+      <td>${fmtNum(r.b01451)}</td>
+      <td>${fmtNum(r.b01224)}</td>
+      <td>${fmtNum(r.b01110)}</td>
+      <td>${fmtNum(r.c00010)}</td>
+    </tr>
+  `).join("");
+}
+
+function exportCsv() {
+  const list = getFiltered();
+  const header = ["code","name","days","latestDate","southbound","sb_5d","c00019","b01654","b01274","b01451","b01224","b01110","c00010"];
+  const lines = [header.join(",")].concat(list.map(r =>
+    [r.code, r.name, r.days, r.latestDate, r.sb??"", r.sb5??"", r.c00019??"", r.b01654??"", r.b01274??"", r.b01451??"", r.b01224??"", r.b01110??"", r.c00010??""].join(",")
+  ));
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "ccass_summary.csv";
+  a.click();
+}
+
+async function init() {
+  try {
+    const res = await fetch("./history_summary.json?v=" + Date.now());
+    if (!res.ok) throw new Error("讀唔到 ./history_summary.json (" + res.status + ")");
+    summary = await res.json();
+    buildRows();
+    const withSnap = rows.filter(r => r.days > 0).length;
+    const totalPool = summary.ticker_count || rows.length;
+    const upd = summary.generated_at || "";
+    document.getElementById("metaLine").textContent = `股票池 ${totalPool} 隻（有快照 ${withSnap} 隻）｜最後更新：${upd}`;
+    if (!rows.some(r => r.code === selectedCode) && rows.length) selectedCode = rows[0].code;
+    renderChips();
+    renderSelect();
+    renderTop();
+    renderTable();
+  } catch (e) {
+    const eb = document.getElementById("errBox");
+    eb.style.display = "block";
+    eb.textContent = "載入失敗：" + e.message;
+  }
+}
+
+document.getElementById("searchBox").oninput = renderTable;
+document.getElementById("filterMode").onchange = renderTable;
+document.getElementById("csvBtn").onclick = exportCsv;
+document.querySelectorAll("[data-days]").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("[data-days]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    windowDays = Number(btn.dataset.days);
+    renderTop();
+  };
+});
+document.querySelectorAll("th[data-k]").forEach(th => {
+  th.onclick = () => {
+    const k = th.dataset.k;
+    if (sortKey === k) sortAsc = !sortAsc;
+    else { sortKey = k; sortAsc = (k === "code"); }
+    renderTable();
+  };
+});
+
+init();
+</script>
+</body>
+</html>
