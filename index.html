@@ -107,7 +107,7 @@
     .up { color: var(--up); }
     .down { color: var(--down); }
 
-    /* 三個走勢圖：已放喺持倉對比表之上 */
+    /* 三個走勢圖：位於多席位 CCASS 持倉對比表之上 */
     .charts-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
@@ -257,13 +257,13 @@
             <th data-sort="days">快照日數</th>
             <th data-sort="north">北水</th>
             <th data-sort="north5d">北水 5D 淨流</th>
-            <th data-sort="C00019">滙豐 C00019</th>
-            <th data-sort="B01654">中金 B01654</th>
-            <th data-sort="B01274">大摩 B01274</th>
-            <th data-sort="B01451">高盛 B01451</th>
-            <th data-sort="B01224">美林 B01224</th>
-            <th data-sort="B01110">摩通 B01110</th>
-            <th data-sort="C00010">花旗 C00010</th>
+            <th data-sort="c00019">滙豐 C00019</th>
+            <th data-sort="b01654">中金 B01654</th>
+            <th data-sort="b01274">大摩 B01274</th>
+            <th data-sort="b01451">高盛 B01451</th>
+            <th data-sort="b01224">美林 B01224</th>
+            <th data-sort="b01110">摩通 B01110</th>
+            <th data-sort="c00010">花旗 C00010</th>
           </tr>
         </thead>
         <tbody id="tableBody"></tbody>
@@ -274,7 +274,7 @@
 
 <script>
 const CORE_CODES = ["06693", "01177", "00697", "00700", "02318"];
-const SEATS = ["C00019", "B01654", "B01274", "B01451", "B01224", "B01110", "C00010"];
+const SEATS = ["c00019", "b01654", "b01274", "b01451", "b01224", "b01110", "c00010"];
 
 let summary = null;
 let stockNames = {};
@@ -285,6 +285,11 @@ let sortDir = -1;
 let rangeMode = "all";
 let charts = { north: null, hsbc: null, cicc: null };
 
+const toNum = (v) => {
+  if (v === null || v === undefined || v === "") return 0;
+  const n = Number(String(v).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : 0;
+};
 const fmtNum = (n) => Number.isFinite(n) ? Math.round(n).toLocaleString("en-US") : "0";
 const fmtSigned = (n) => {
   if (!Number.isFinite(n)) return "0";
@@ -299,288 +304,16 @@ function getName(code) {
   return stockNames[k] || stockNames[k + ".HK"] || k;
 }
 
-function getSeries(item) {
-  if (!item) return [];
-  const raw = item.history || item.series || item.daily || item.snapshots || [];
-  if (Array.isArray(raw)) return raw;
-  return [];
-}
-
-function numField(obj, keys) {
-  if (!obj) return 0;
-  for (const k of keys) {
-    if (obj[k] !== undefined && obj[k] !== null && obj[k] !== "") {
-      const v = Number(String(obj[k]).replace(/,/g, ""));
-      if (Number.isFinite(v)) return v;
-    }
-  }
-  return 0;
-}
-
-function extractSeat(obj, seat) {
-  if (!obj) return 0;
-  if (obj.seats && obj.seats[seat] !== undefined) return Number(obj.seats[seat]) || 0;
-  if (obj.participants && obj.participants[seat] !== undefined) return Number(obj.participants[seat]) || 0;
-  return numField(obj, [seat]);
-}
-
-function extractNorth(obj) {
-  if (!obj) return 0;
-  const direct = numField(obj, ["north", "southbound", "ggt", "A00003+A00004"]);
-  if (direct) return direct;
-  return extractSeat(obj, "A00003") + extractSeat(obj, "A00004");
-}
-
 function buildRows() {
-  const tickers = (summary && (summary.tickers || summary.stocks || summary.data)) || {};
+  const tickers = (summary && summary.tickers) || {};
   const list = [];
   for (const [rawCode, item] of Object.entries(tickers)) {
     const code = normCode(rawCode);
-    const hist = getSeries(item);
-    const last = hist.length ? hist[hist.length - 1] : (item.latest || item);
-    const days = Number(item.days || item.snapshot_days || hist.length || 0);
-    const north = numField(item, ["north_latest", "north"]) || extractNorth(last);
-    const north5d = numField(item, ["north_5d", "north_5d_flow", "southbound_5d"]) || 0;
+    const series = Array.isArray(item.series) ? item.series : [];
+    const last = series.length ? series[series.length - 1] : {};
+    const days = toNum(item.snapshot_days || series.length);
+    const north = toNum(item.latest_sb_shares ?? last.southbound_shares);
+    const north5d = toNum(item.sb_5d ?? item.latest_sb_flow);
+
     const seatVals = {};
-    for (const s of SEATS) {
-      seatVals[s] = (item.latest_seats && item.latest_seats[s] !== undefined)
-        ? Number(item.latest_seats[s]) || 0
-        : extractSeat(last, s);
-    }
-    list.push({
-      code,
-      name: getName(code),
-      days,
-      north,
-      north5d,
-      ...seatVals,
-      raw: item,
-      hist
-    });
-  }
-  rows = list;
-}
-
-function renderChips() {
-  const box = document.getElementById("coreChips");
-  box.innerHTML = "";
-  CORE_CODES.forEach(code => {
-    const btn = document.createElement("button");
-    btn.className = "chip" + (selectedCode === code ? " active" : "");
-    btn.textContent = `${code}.HK ${getName(code)}`;
-    btn.onclick = () => selectStock(code);
-    box.appendChild(btn);
-  });
-}
-
-function renderSelect() {
-  const sel = document.getElementById("stockSelect");
-  sel.innerHTML = "";
-  const sorted = [...rows].sort((a, b) => b.days - a.days || a.code.localeCompare(b.code));
-  sorted.forEach(r => {
-    const opt = document.createElement("option");
-    opt.value = r.code;
-    opt.textContent = `${r.code}.HK ${r.name} (${r.days}日)`;
-    if (r.code === selectedCode) opt.selected = true;
-    sel.appendChild(opt);
-  });
-  sel.onchange = () => selectStock(sel.value);
-}
-
-function selectStock(code) {
-  selectedCode = normCode(code);
-  renderChips();
-  renderSelect();
-  renderTop();
-  renderTable();
-}
-
-function getSelectedRow() {
-  return rows.find(r => r.code === selectedCode) || rows[0] || null;
-}
-
-function renderTop() {
-  const r = getSelectedRow();
-  const notice = document.getElementById("noticeBox");
-  const kpi = document.getElementById("kpiCards");
-  if (!r) return;
-
-  if (r.days < 6) {
-    notice.textContent = `提示：${r.code}.HK ${r.name} 快照僅 ${r.days} 日（建議滿 6 日以上再看 5 日淨流；首日為基準日，無前日差值）。`;
-  } else {
-    notice.textContent = `已選取：${r.code}.HK ${r.name}（共 ${r.days} 日快照，可對比北水與主要外資席位 5D 淨流方向）。`;
-  }
-
-  const raw = r.raw || {};
-  const hsbc5d = numField(raw, ["C00019_5d", "hsbc_5d"]) || 0;
-  const cicc5d = numField(raw, ["B01654_5d", "cicc_5d"]) || 0;
-  const ms5d = numField(raw, ["B01274_5d", "ms_5d"]) || 0;
-
-  kpi.innerHTML = `
-    <div class="card">
-      <div class="label">北水 5D 淨流</div>
-      <div class="val ${clsSigned(r.north5d)}">${fmtSigned(r.north5d)}</div>
-      <div class="sub">A00003+A00004</div>
-    </div>
-    <div class="card">
-      <div class="label">滙豐 5D 淨流</div>
-      <div class="val ${clsSigned(hsbc5d)}">${fmtSigned(hsbc5d)}</div>
-      <div class="sub">C00019</div>
-    </div>
-    <div class="card">
-      <div class="label">中金 5D 淨流</div>
-      <div class="val ${clsSigned(cicc5d)}">${fmtSigned(cicc5d)}</div>
-      <div class="sub">B01654</div>
-    </div>
-    <div class="card">
-      <div class="label">大摩 5D 淨流</div>
-      <div class="val ${clsSigned(ms5d)}">${fmtSigned(ms5d)}</div>
-      <div class="sub">B01274</div>
-    </div>
-  `;
-
-  let hist = r.hist || [];
-  if (rangeMode === "6") hist = hist.slice(-6);
-  if (rangeMode === "20") hist = hist.slice(-20);
-
-  const labels = hist.map(h => String(h.date || "").slice(5) || "");
-  const dNorth = hist.map(h => extractNorth(h));
-  const dHsbc = hist.map(h => extractSeat(h, "C00019"));
-  const dCicc = hist.map(h => extractSeat(h, "B01654"));
-
-  drawChart("north", "chartNorth", labels, dNorth, "#38bdf8", "rgba(56,189,248,0.18)");
-  drawChart("hsbc", "chartHsbc", labels, dHsbc, "#10b981", "rgba(16,185,129,0.18)");
-  drawChart("cicc", "chartCicc", labels, dCicc, "#f59e0b", "rgba(245,158,11,0.18)");
-}
-
-function drawChart(key, canvasId, labels, data, color, fill) {
-  const ctx = document.getElementById(canvasId).getContext("2d");
-  if (charts[key]) charts[key].destroy();
-  charts[key] = new Chart(ctx, {
-    type: "line",
-    data: {
-      labels,
-      datasets: [{
-        data,
-        borderColor: color,
-        backgroundColor: fill,
-        fill: true,
-        tension: 0.15,
-        pointRadius: 3
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: {
-        x: { ticks: { color: "#93a4c3" }, grid: { color: "rgba(147,164,195,0.12)" } },
-        y: { ticks: { color: "#93a4c3" }, grid: { color: "rgba(147,164,195,0.12)" } }
-      }
-    }
-  });
-}
-
-function getFilteredRows() {
-  const q = document.getElementById("searchInput").value.trim().toLowerCase();
-  const mode = document.getElementById("filterMode").value;
-  return rows.filter(r => {
-    if (mode === "has" && r.days <= 0) return false;
-    if (!q) return true;
-    return r.code.includes(q) || r.name.toLowerCase().includes(q);
-  }).sort((a, b) => {
-    const va = a[sortKey];
-    const vb = b[sortKey];
-    if (typeof va === "string") return va.localeCompare(vb) * sortDir;
-    return ((va || 0) - (vb || 0)) * sortDir;
-  });
-}
-
-function renderTable() {
-  const body = document.getElementById("tableBody");
-  const list = getFilteredRows();
-  document.getElementById("rowCount").textContent = `顯示 ${list.length} / ${rows.length} 隻`;
-  body.innerHTML = "";
-  list.forEach(r => {
-    const tr = document.createElement("tr");
-    if (r.code === selectedCode) tr.className = "selected";
-    tr.innerHTML = `
-      <td><span class="code">${r.code}.HK</span><span class="name">${r.name}</span></td>
-      <td>${r.days}</td>
-      <td>${fmtNum(r.north)}</td>
-      <td class="${clsSigned(r.north5d)}">${fmtSigned(r.north5d)}</td>
-      <td>${fmtNum(r.C00019)}</td>
-      <td>${fmtNum(r.B01654)}</td>
-      <td>${fmtNum(r.B01274)}</td>
-      <td>${fmtNum(r.B01451)}</td>
-      <td>${fmtNum(r.B01224)}</td>
-      <td>${fmtNum(r.B01110)}</td>
-      <td>${fmtNum(r.C00010)}</td>
-    `;
-    tr.onclick = () => selectStock(r.code);
-    body.appendChild(tr);
-  });
-}
-
-document.getElementById("searchInput").addEventListener("input", renderTable);
-document.getElementById("filterMode").addEventListener("change", renderTable);
-document.querySelectorAll("#tableHead th").forEach(th => {
-  th.addEventListener("click", () => {
-    const k = th.dataset.sort;
-    if (sortKey === k) sortDir *= -1;
-    else { sortKey = k; sortDir = k === "code" ? 1 : -1; }
-    renderTable();
-  });
-});
-document.querySelectorAll("[data-range]").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-range]").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    rangeMode = btn.dataset.range;
-    renderTop();
-  });
-});
-document.getElementById("btnExport").addEventListener("click", () => {
-  const list = getFilteredRows();
-  const header = ["代號", "中文名稱", "快照日數", "北水持股", "北水5D淨流", ...SEATS];
-  const lines = [header.join(",")];
-  list.forEach(r => {
-    lines.push([`${r.code}.HK`, `"${r.name}"`, r.days, r.north, r.north5d, ...SEATS.map(s => r[s])].join(","));
-  });
-  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "ccass_snapshot.csv";
-  a.click();
-});
-
-async function init() {
-  try {
-    const [sumRes, nameRes] = await Promise.all([
-      fetch("./data/history_summary.json?v=" + Date.now()),
-      fetch("./data/stock_names.json?v=" + Date.now()).catch(() => null)
-    ]);
-    if (!sumRes.ok) throw new Error("讀唔到 data/history_summary.json");
-    summary = await sumRes.json();
-    if (nameRes && nameRes.ok) {
-      try { stockNames = await nameRes.json(); } catch (_) {}
-    }
-    buildRows();
-    const withSnap = rows.filter(r => r.days > 0).length;
-    const upd = summary.updated_at || summary.generated_at || "";
-    document.getElementById("metaLine").textContent = `股票池 ${rows.length} 隻（有快照 ${withSnap} 隻）｜最後更新：${upd}`;
-    if (!rows.some(r => r.code === selectedCode) && rows.length) selectedCode = rows[0].code;
-    renderChips();
-    renderSelect();
-    renderTop();
-    renderTable();
-  } catch (e) {
-    const eb = document.getElementById("errBox");
-    eb.style.display = "block";
-    eb.textContent = "載入失敗：" + e.message;
-  }
-}
-init();
-</script>
-</body>
-</html>
+    for (const s of
