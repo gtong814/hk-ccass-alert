@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T17:30:39.035813+00:00",
+  "generated_at": "2026-12-24T17:25:13.337212+00:00",
   "data_dir": "data",
   "ticker_count": 3,
   "brokers": {
@@ -13,10 +13,10 @@
   },
   "tickers": {
     "06693": {
-      "snapshot_days": 5,
-      "latest_date": "2026-12-23",
+      "snapshot_days": 6,
+      "latest_date": "2026-12-24",
       "latest_sb_shares": 93833328,
-      "latest_sb_flow": -565800,
+      "latest_sb_flow": 0,
       "sb_5d": -2412400,
       "sb_20d": -2412400,
       "series": [
@@ -129,6 +129,28 @@
           "b01110_flow": 0,
           "c00010_flow": 355757,
           "c00019_pct": 1.1375
+        },
+        {
+          "date": "2026-12-24",
+          "is_baseline": false,
+          "southbound_shares": 93833328,
+          "c00019_shares": 68357932,
+          "b01654_shares": 311813531,
+          "b01274_shares": 1499676,
+          "b01451_shares": 3432200,
+          "b01224_shares": 4154396,
+          "b01110_shares": 0,
+          "c00010_shares": 5973436,
+          "southbound_flow": 0,
+          "southbound_pct": 0.0,
+          "c00019_flow": 0,
+          "b01654_flow": 0,
+          "b01274_flow": 0,
+          "b01451_flow": 0,
+          "b01224_flow": 0,
+          "b01110_flow": 0,
+          "c00010_flow": 0,
+          "c00019_pct": 0.0
         }
       ],
       "c00019_5d": 2427651,
@@ -147,10 +169,10 @@
       "c00010_20d": 1877559
     },
     "01177": {
-      "snapshot_days": 5,
-      "latest_date": "2026-12-23",
+      "snapshot_days": 6,
+      "latest_date": "2026-12-24",
       "latest_sb_shares": 2612775669,
-      "latest_sb_flow": 3519000,
+      "latest_sb_flow": 0,
       "sb_5d": -19303000,
       "sb_20d": -19303000,
       "series": [
@@ -263,6 +285,28 @@
           "b01110_flow": 0,
           "c00010_flow": 646515,
           "c00019_pct": 0.2599
+        },
+        {
+          "date": "2026-12-24",
+          "is_baseline": false,
+          "southbound_shares": 2612775669,
+          "c00019_shares": 5817293257,
+          "b01654_shares": 1019500,
+          "b01274_shares": 49458080,
+          "b01451_shares": 326958487,
+          "b01224_shares": 16111575,
+          "b01110_shares": 0,
+          "c00010_shares": 1121897609,
+          "southbound_flow": 0,
+          "southbound_pct": 0.0,
+          "c00019_flow": 0,
+          "b01654_flow": 0,
+          "b01274_flow": 0,
+          "b01451_flow": 0,
+          "b01224_flow": 0,
+          "b01110_flow": 0,
+          "c00010_flow": 0,
+          "c00019_pct": 0.0
         }
       ],
       "c00019_5d": 70534530,
@@ -281,10 +325,10 @@
       "c00010_20d": -13471009
     },
     "00697": {
-      "snapshot_days": 5,
-      "latest_date": "2026-12-23",
+      "snapshot_days": 6,
+      "latest_date": "2026-12-24",
       "latest_sb_shares": 1554503310,
-      "latest_sb_flow": -2886000,
+      "latest_sb_flow": 0,
       "sb_5d": -208000,
       "sb_20d": -208000,
       "series": [
@@ -397,6 +441,28 @@
           "b01110_flow": 0,
           "c00010_flow": -542707,
           "c00019_pct": -1.3448
+        },
+        {
+          "date": "2026-12-24",
+          "is_baseline": false,
+          "southbound_shares": 1554503310,
+          "c00019_shares": 417705726,
+          "b01654_shares": 196671691,
+          "b01274_shares": 382753,
+          "b01451_shares": 4054400,
+          "b01224_shares": 2300475,
+          "b01110_shares": 0,
+          "c00010_shares": 93265829,
+          "southbound_flow": 0,
+          "southbound_pct": 0.0,
+          "c00019_flow": 0,
+          "b01654_flow": 0,
+          "b01274_flow": 0,
+          "b01451_flow": 0,
+          "b01224_flow": 0,
+          "b01110_flow": 0,
+          "c00010_flow": 0,
+          "c00019_pct": 0.0
         }
       ],
       "c00019_5d": 4341402,
